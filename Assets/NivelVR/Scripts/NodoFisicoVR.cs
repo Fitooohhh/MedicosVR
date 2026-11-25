@@ -1,18 +1,23 @@
 using UnityEngine;
 
-/// <summary>Nodo físico reutilizable para herramientas y piezas anatómicas agarrables en VR.</summary>
+// Nodo para herramientas y piezas agarrables en VR
 [DisallowMultipleComponent]
 [RequireComponent(typeof(Rigidbody))]
 public sealed class NodoFisicoVR : MonoBehaviour
 {
+    // Rigidbody principal del objeto agarrable.
     public Rigidbody cuerpo;
     [Tooltip("Crea colliders compuestos en las piezas visibles que no tengan uno propio.")]
     public bool completarColliders = true;
+    // Se puede leer desde otros scripts, pero solo esta clase puede modificarlo.
     public bool estaAgarrado { get; private set; }
+    // Unión física temporal entre la herramienta y la mano.
     FixedJoint unionActual;
+    // Pose inicial utilizada para devolver el objeto a la mesa.
     Vector3 posicionSegura;
     Quaternion rotacionSegura;
 
+    // Guarda la pose inicial y prepara los parámetros físicos.
     void Awake()
     {
         if (!cuerpo) cuerpo = GetComponent<Rigidbody>();
@@ -29,6 +34,7 @@ public sealed class NodoFisicoVR : MonoBehaviour
         cuerpo.collisionDetectionMode = cuerpo.isKinematic ? CollisionDetectionMode.ContinuousSpeculative : CollisionDetectionMode.ContinuousDynamic;
     }
 
+    // Recupera herramientas que hayan caído accidentalmente debajo del escenario.
     void FixedUpdate()
     {
         // Si una pieza atraviesa accidentalmente el suelo, vuelve cerca de su mesa
@@ -42,6 +48,7 @@ public sealed class NodoFisicoVR : MonoBehaviour
         }
     }
 
+    // Crea colliders sencillos en las piezas visibles que no tengan uno.
     void AsegurarCollidersCompuestos()
     {
         foreach (var filtro in GetComponentsInChildren<MeshFilter>(true))
@@ -77,14 +84,17 @@ public sealed class NodoFisicoVR : MonoBehaviour
         }
     }
 
+    // Sobrecarga que usa la posición actual de la mano como punto de agarre.
     public bool Agarrar(Rigidbody cuerpoDeMano) => Agarrar(cuerpoDeMano, cuerpoDeMano ? cuerpoDeMano.position : transform.position);
 
+    // Une el objeto a la mano mediante un FixedJoint.
     public bool Agarrar(Rigidbody cuerpoDeMano, Vector3 puntoDeAgarre)
     {
         if (!cuerpoDeMano || !cuerpo) return false;
         if (unionActual) Destroy(unionActual);
         cuerpo.isKinematic = false;
         cuerpo.useGravity = false;
+        cuerpo.detectCollisions = false;
         cuerpo.WakeUp();
         unionActual = gameObject.AddComponent<FixedJoint>();
         unionActual.connectedBody = cuerpoDeMano;
@@ -98,6 +108,7 @@ public sealed class NodoFisicoVR : MonoBehaviour
         return true;
     }
 
+    // Libera el objeto y reactiva gravedad y colisiones.
     public void Soltar()
     {
         if (unionActual)
@@ -107,6 +118,7 @@ public sealed class NodoFisicoVR : MonoBehaviour
         }
         if (cuerpo)
         {
+            cuerpo.detectCollisions = true;
             cuerpo.useGravity = true;
             cuerpo.isKinematic = false;
             cuerpo.WakeUp();
@@ -114,6 +126,26 @@ public sealed class NodoFisicoVR : MonoBehaviour
         estaAgarrado = false;
     }
 
+    // Devuelve el objeto a la pose inicial y lo deja fijo en la mesa.
+    public void RegresarAPosicionSegura()
+    {
+        if (unionActual)
+        {
+            Destroy(unionActual);
+            unionActual = null;
+        }
+        estaAgarrado = false;
+        if (!cuerpo) return;
+        cuerpo.velocity = Vector3.zero;
+        cuerpo.angularVelocity = Vector3.zero;
+        cuerpo.position = posicionSegura;
+        cuerpo.rotation = rotacionSegura;
+        cuerpo.detectCollisions = true;
+        cuerpo.useGravity = false;
+        cuerpo.isKinematic = true;
+    }
+
+    // Congela el objeto en su posición actual, por ejemplo sobre el paciente.
     public void GuardarEnCampo()
     {
         if (unionActual)
@@ -124,6 +156,7 @@ public sealed class NodoFisicoVR : MonoBehaviour
         estaAgarrado = false;
         if (cuerpo)
         {
+            cuerpo.detectCollisions = false;
             cuerpo.useGravity = false;
             cuerpo.isKinematic = true;
             cuerpo.velocity = Vector3.zero;

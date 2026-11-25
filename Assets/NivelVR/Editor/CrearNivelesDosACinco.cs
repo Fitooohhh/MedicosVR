@@ -11,7 +11,6 @@ public static class CrearNivelesDosACinco
 {
     const string Base="Assets/NivelVR";
     static Material pared,piso,blanco,petroleo,acento,acero,pantalla,tela,piel,rojo,goma;
-    [MenuItem("Proyecto/Crear niveles 2 al 5")]
     public static void CrearTodo()
     {
         PrepararMateriales();

@@ -5049,9 +5049,16 @@ MonoBehaviour:
   secuencia:
   - monitor
   - oxigeno
+  - flujo_oxigeno
+  - electrodos
   - desfibrilador
+  - ritmo_cardiaco
+  - pulso_respiracion
+  - respuesta_paciente
+  - monitor_final
+  - oxigeno_final
   - camilla
-  escenaSiguiente: Nivel_3_Preparacion
+  escenaSiguiente:
   nivelFinal: 0
 --- !u!4 &1049991374
 Transform:

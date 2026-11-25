@@ -8,11 +8,10 @@ using UnityEngine.XR.OpenXR;
 using System.IO;
 using System.Collections.Generic;
 
-/// <summary>Perfil de compilación Android para Quest y activación del proveedor XR.</summary>
+// Perfil de compilación Android para Quest y activación del proveedor XR
 public static class ConfigurarQuest
 {
     const string Ruta="Assets/NivelVR/ConfiguracionXR";
-    [MenuItem("Proyecto/Configurar Android para Meta Quest")]
     public static void Configurar()
     {
         CrearCarpetas();
@@ -56,7 +55,6 @@ public static class ConfigurarQuest
 
 public class CrearNivelAlAbrir
 {
-    // Exposed for Unity batch mode so the initial level can be generated automatically.
     public static void CrearEscena(){CrearNivelInicial.Crear();ConfigurarQuest.Configurar();}
     public static void CrearCincoNiveles(){CrearNivelInicial.Crear();CrearNivelesDosACinco.CrearTodo();ConfigurarQuest.Configurar();}
 }

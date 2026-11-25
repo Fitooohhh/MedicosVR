@@ -10,7 +10,6 @@ public static class CrearNivelInicial
 {
     const string Base="Assets/NivelVR";
     static Material pared,piso,blanco,petroleo,verde,acero,goma,pantalla,tela,piel,rojo,higadoMat,estomagoMat,intestinoMat,renalMat,tejidoMat,coaguloMat;
-    [MenuItem("Proyecto/Crear nivel VR de cirugía")]
     public static void Crear()
     {
         AsegurarCarpeta(Base+"/Materiales");AsegurarCarpeta(Base+"/Escenas");CrearMateriales();
