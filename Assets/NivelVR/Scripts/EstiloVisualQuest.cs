@@ -46,6 +46,7 @@ public sealed class EstiloVisualQuest : MonoBehaviour
         foreach (var render in FindObjectsOfType<Renderer>(true))
         {
             if (!render || render is LineRenderer || render.sharedMaterial == null) continue;
+            if (render.GetComponentInParent<PacienteModeladoVR>()) continue;
             string nombre = Ruta(render.transform).ToLowerInvariant();
             Color color = ColorBase(render.sharedMaterial);
             float metal = 0f, suavidad = .28f;

@@ -11,8 +11,12 @@ public sealed class NodoFisicoVR : MonoBehaviour
     public bool completarColliders = true;
     // Se puede leer desde otros scripts, pero solo esta clase puede modificarlo.
     public bool estaAgarrado { get; private set; }
-    // Unión física temporal entre la herramienta y la mano.
-    FixedJoint unionActual;
+    // Referencia de seguimiento mientras el objeto está en una mano o en la pinza.
+    // Se usa seguimiento directo para evitar que una unión física se quede anclada
+    // a la mesa cuando el bisturí se toma rápidamente.
+    Rigidbody cuerpoConectado;
+    Vector3 desplazamientoAgarre;
+    Quaternion rotacionAgarre;
     // Pose inicial utilizada para devolver el objeto a la mesa.
     Vector3 posicionSegura;
     Quaternion rotacionSegura;
@@ -37,6 +41,17 @@ public sealed class NodoFisicoVR : MonoBehaviour
     // Recupera herramientas que hayan caído accidentalmente debajo del escenario.
     void FixedUpdate()
     {
+        if (estaAgarrado && cuerpoConectado && cuerpo)
+        {
+            Vector3 posicion = cuerpoConectado.transform.TransformPoint(desplazamientoAgarre);
+            Quaternion rotacion = cuerpoConectado.rotation * rotacionAgarre;
+            cuerpo.position = posicion;
+            cuerpo.rotation = rotacion;
+            cuerpo.velocity = Vector3.zero;
+            cuerpo.angularVelocity = Vector3.zero;
+            return;
+        }
+
         // Si una pieza atraviesa accidentalmente el suelo, vuelve cerca de su mesa
         // para que el jugador siempre pueda recuperarla.
         if (!estaAgarrado && transform.position.y < -1.5f)
@@ -87,23 +102,53 @@ public sealed class NodoFisicoVR : MonoBehaviour
     // Sobrecarga que usa la posición actual de la mano como punto de agarre.
     public bool Agarrar(Rigidbody cuerpoDeMano) => Agarrar(cuerpoDeMano, cuerpoDeMano ? cuerpoDeMano.position : transform.position);
 
-    // Une el objeto a la mano mediante un FixedJoint.
+    // Une el objeto a la mano mediante seguimiento directo estable.
     public bool Agarrar(Rigidbody cuerpoDeMano, Vector3 puntoDeAgarre)
     {
         if (!cuerpoDeMano || !cuerpo) return false;
-        if (unionActual) Destroy(unionActual);
-        cuerpo.isKinematic = false;
+        // Para herramientas y órganos, el punto de agarre es la propia mano.
+        // El coágulo es una excepción: conserva su posición relativa a la punta
+        // de la pinza.
+        bool agarradoPorMano = !cuerpoDeMano.GetComponent<NodoFisicoVR>();
+        if (agarradoPorMano)
+        {
+            cuerpo.position = cuerpoDeMano.position;
+            cuerpo.velocity = Vector3.zero;
+            cuerpo.angularVelocity = Vector3.zero;
+            puntoDeAgarre = cuerpoDeMano.position;
+        }
+
+        cuerpoConectado = cuerpoDeMano;
+        desplazamientoAgarre = cuerpoDeMano.transform.InverseTransformPoint(cuerpo.position);
+        rotacionAgarre = Quaternion.Inverse(cuerpoDeMano.rotation) * cuerpo.rotation;
+        cuerpo.isKinematic = true;
         cuerpo.useGravity = false;
         cuerpo.detectCollisions = false;
-        cuerpo.WakeUp();
-        unionActual = gameObject.AddComponent<FixedJoint>();
-        unionActual.connectedBody = cuerpoDeMano;
-        unionActual.autoConfigureConnectedAnchor = false;
-        unionActual.anchor = transform.InverseTransformPoint(puntoDeAgarre);
-        unionActual.connectedAnchor = cuerpoDeMano.transform.InverseTransformPoint(puntoDeAgarre);
-        unionActual.enableCollision = false;
-        unionActual.breakForce = Mathf.Infinity;
-        unionActual.breakTorque = Mathf.Infinity;
+        cuerpo.velocity = Vector3.zero;
+        cuerpo.angularVelocity = Vector3.zero;
+        estaAgarrado = true;
+        return true;
+    }
+
+    // Variante para herramientas cuyo mango no coincide con el pivote del
+    // modelo. Permite colocar el bisturí delante de la mano y conservar esa
+    // pose mientras el controlador se mueve.
+    public bool AgarrarConPose(Rigidbody cuerpoDeMano, Vector3 posicionInicial, Quaternion rotacionInicial)
+    {
+        if (!cuerpoDeMano || !cuerpo) return false;
+        bool agarradoPorMano = !cuerpoDeMano.GetComponent<NodoFisicoVR>();
+        if (!agarradoPorMano) return Agarrar(cuerpoDeMano, cuerpoDeMano.position);
+
+        cuerpo.position = posicionInicial;
+        cuerpo.rotation = rotacionInicial;
+        cuerpo.velocity = Vector3.zero;
+        cuerpo.angularVelocity = Vector3.zero;
+        cuerpoConectado = cuerpoDeMano;
+        desplazamientoAgarre = cuerpoDeMano.transform.InverseTransformPoint(cuerpo.position);
+        rotacionAgarre = Quaternion.Inverse(cuerpoDeMano.rotation) * cuerpo.rotation;
+        cuerpo.isKinematic = true;
+        cuerpo.useGravity = false;
+        cuerpo.detectCollisions = false;
         estaAgarrado = true;
         return true;
     }
@@ -111,11 +156,7 @@ public sealed class NodoFisicoVR : MonoBehaviour
     // Libera el objeto y reactiva gravedad y colisiones.
     public void Soltar()
     {
-        if (unionActual)
-        {
-            Destroy(unionActual);
-            unionActual = null;
-        }
+        cuerpoConectado = null;
         if (cuerpo)
         {
             cuerpo.detectCollisions = true;
@@ -129,11 +170,7 @@ public sealed class NodoFisicoVR : MonoBehaviour
     // Devuelve el objeto a la pose inicial y lo deja fijo en la mesa.
     public void RegresarAPosicionSegura()
     {
-        if (unionActual)
-        {
-            Destroy(unionActual);
-            unionActual = null;
-        }
+        cuerpoConectado = null;
         estaAgarrado = false;
         if (!cuerpo) return;
         cuerpo.velocity = Vector3.zero;
@@ -145,14 +182,19 @@ public sealed class NodoFisicoVR : MonoBehaviour
         cuerpo.isKinematic = true;
     }
 
+    // Actualiza la pose de retorno cuando el nivel recoloca un objeto en runtime.
+    // Esto evita que una herramienta o pieza vuelva a una posición antigua de la escena.
+    public void ActualizarPosicionSegura(Vector3 posicion, Quaternion rotacion)
+    {
+        posicionSegura = posicion;
+        rotacionSegura = rotacion;
+        RegresarAPosicionSegura();
+    }
+
     // Congela el objeto en su posición actual, por ejemplo sobre el paciente.
     public void GuardarEnCampo()
     {
-        if (unionActual)
-        {
-            Destroy(unionActual);
-            unionActual = null;
-        }
+        cuerpoConectado = null;
         estaAgarrado = false;
         if (cuerpo)
         {
