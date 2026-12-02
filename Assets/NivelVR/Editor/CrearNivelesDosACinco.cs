@@ -15,7 +15,7 @@ public static class CrearNivelesDosACinco
     {
         PrepararMateriales();
         CrearEscena(2,"Nivel_2_Urgencias","URGENCIAS",new Color(.92f,.35f,.12f),new[]{"monitor","oxigeno","desfibrilador","camilla"},"Nivel_3_Preparacion",false);
-        CrearEscena(3,"Nivel_3_Preparacion","PREPARACIÓN DE INSTRUMENTAL",new Color(.05f,.65f,.66f),new[]{"bisturi","pinza","tijeras","bandeja"},"Nivel_4_Recuperacion",false);
+        CrearEscena(3,"Nivel_3_Preparacion","CONTROL DE CONTAMINACIÓN",new Color(1f,.32f,.03f),new[]{"alerta","identificar","retirar","separar","pano","limpiar","ordenar","verificar","etiquetar","confirmar"},"Nivel_4_Recuperacion",false);
         CrearEscena(4,"Nivel_4_Recuperacion","RECUPERACIÓN",new Color(.17f,.67f,.48f),new[]{"monitor","suero","oxigeno","paciente"},"Nivel_5_Estabilizacion",false);
         CrearEscena(5,"Nivel_5_Estabilizacion","ESTABILIZACIÓN",new Color(.8f,.12f,.17f),new[]{"alarma","monitor","oxigeno","carro"},"",true);
         ConfigurarQuest.Configurar();

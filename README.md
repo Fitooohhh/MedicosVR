@@ -21,5 +21,10 @@ Simulación de cirugía y atención médica en realidad virtual para Meta Quest.
 
 - `Assets/NivelVR/Escenas/Nivel_1_Quirofano.unity`
 - `Assets/NivelVR/Escenas/Nivel_2_Urgencias.unity`
+- `Assets/NivelVR/Escenas/Nivel_3_Preparacion.unity` — control de contaminación del quirófano en 10 fases
+
+## Nivel 3: control de contaminación
+
+Apunta a los objetos con el mouse en el Editor o con el mando derecho en VR. Selecciona con clic izquierdo o con el gatillo derecho. Para cortar el paño de práctica y limpiar la bandeja, mantén pulsado y sigue el marcador amarillo hasta terminar el recorrido. Si sueltas antes, reinicias ese recorrido. Pulsa `R` en el Editor para reiniciar la escena.
 
 El APK y las carpetas generadas por Unity no se guardan en Git.
