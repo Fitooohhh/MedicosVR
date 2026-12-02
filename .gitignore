@@ -35,6 +35,7 @@ sysinfo.txt
 crashlytics-build.properties
 hs_err_pid*.log
 replay_pid*.log
+/unity-level3-check.log
 *.tmp
 *.bak
 

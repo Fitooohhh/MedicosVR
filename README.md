@@ -21,5 +21,16 @@ Simulación de cirugía y atención médica en realidad virtual para Meta Quest.
 
 - `Assets/NivelVR/Escenas/Nivel_1_Quirofano.unity`
 - `Assets/NivelVR/Escenas/Nivel_2_Urgencias.unity`
+- `Assets/NivelVR/Escenas/Nivel_3_Preparacion.unity` — control de contaminación del quirófano (10 fases)
+
+## Controles del Nivel 3
+
+- Meta Quest: usa el gatillo derecho para revisar. Mantén el agarre lateral para mover un objeto y suéltalo sobre su destino. Muévete con el joystick izquierdo.
+- PC/Editor: clic izquierdo para revisar, mantén el clic derecho para mover y usa `WASD` para caminar.
+- Para limpiar, mantén el gatillo o el clic izquierdo y recorre la superficie de la bandeja.
+- En las fases de traslado también puedes pulsar una vez el gatillo o el clic izquierdo para tomar el objeto y otra vez para soltarlo.
+- `R` reinicia el nivel.
+
+En Play, el menú **Medicos VR → Probar Nivel 3 completo** reproduce el recorrido con rayos de prueba y registra en la consola si llega al Nivel 4.
 
 El APK y las carpetas generadas por Unity no se guardan en Git.

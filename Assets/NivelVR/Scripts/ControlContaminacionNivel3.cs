@@ -1,0 +1,791 @@
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.XR;
+using UnityEngine.XR.OpenXR.Features.Interactions;
+
+// Mecánica completa del Nivel 3. Se instala automáticamente al abrir la escena,
+// por lo que también funciona en clones donde la escena todavía era la versión inicial.
+public sealed class ControlContaminacionNivel3 : MonoBehaviour
+{
+    static readonly string[] Fases = {
+        "Revisa el panel de alerta",
+        "Identifica los instrumentos con marca roja",
+        "Agarra cada instrumento y llévalo al carrito",
+        "Lleva cada instrumento al contenedor",
+        "Retira el paño naranja de la bandeja",
+        "Mantén el gatillo y barre la bandeja descubierta",
+        "Coloca: bisturí, tijeras y pinza",
+        "Comprueba que no quede contaminación",
+        "Lleva la etiqueta amarilla a la bandeja",
+        "Confirma que el campo quirúrgico está seguro"
+    };
+
+    readonly List<GameObject> contaminados = new List<GameObject>();
+    readonly List<GameObject> marcadores = new List<GameObject>();
+    readonly List<InputDevice> dispositivos = new List<InputDevice>();
+    TextMesh titulo, estado, ayuda;
+    Transform camara, jugador, bandeja, contenedor, pano, panoLimpio, carrito;
+    LineRenderer linea;
+    Transform puntoRayo;
+    Transform marcaObjetivo, panelAlerta;
+    Transform origenXR;
+    XRInputSubsystem subsistemaXR;
+    readonly List<XRInputSubsystem> subsistemasXR = new List<XRInputSubsystem>();
+    const float AlturaOjos = 1.62f;
+    CharacterController cuerpoJugador;
+    Transform estacion;
+    GameObject[] modelos;
+    GameObject etiqueta, enMano;
+    Vector3 origenAgarre;
+    Quaternion rotacionAgarre;
+    bool agarreAnterior;
+    bool agarreConMouse;
+    bool agarrePorPulsacion;
+    bool giroAnterior;
+    float distanciaAgarre;
+    float recorridoLimpieza;
+    Vector3? puntoLimpieza;
+    static readonly string[] Modelos = { "Bisturi", "Tijeras_Quirurgicas", "Pinza_Hemostatica" };
+    static readonly string[] ModelosSoportes = { "SoporteBisturi", "SoporteTijeras", "SoportePinza" };
+    readonly HashSet<GameObject> retiradosUnicos = new HashSet<GameObject>();
+    GameObject luzAlerta;
+    int fase, identificados, retirados, separados, ordenCorrecto;
+    bool gatilloAnterior, panoCambiado, bandejaLimpia, verificado;
+    float mensajeHasta;
+    Material limpio, contaminado, amarillo, verde, oscuro, tela, plastico, papel;
+    Material gomaRuedas, metalCarrito, cuerpoContenedor, tapaContenedor, bocaContenedor;
+    Material guiaBandeja, baseSoporte, tramaLimpia, panoUsado, tramaUsada;
+    Material[] coloresSoportes;
+    Material[] acero;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    static void Registrar()
+    {
+        SceneManager.sceneLoaded -= Instalar;
+        SceneManager.sceneLoaded += Instalar;
+    }
+
+    static void Instalar(Scene escena, LoadSceneMode modo)
+    {
+        if (escena.name != "Nivel_3_Preparacion") return;
+        var anterior = FindObjectOfType<ControlNivelVR>();
+        if (anterior) anterior.enabled = false;
+        if (!FindObjectOfType<ControlContaminacionNivel3>())
+            new GameObject("Control_contaminacion_nivel_3").AddComponent<ControlContaminacionNivel3>();
+    }
+
+    void Start()
+    {
+        var objetoCamara = GameObject.Find("Camara_VR");
+        var principal = Camera.main;
+        camara = objetoCamara ? objetoCamara.transform : principal ? principal.transform : null;
+        jugador = camara ? camara.parent : null;
+        if (jugador)
+        {
+            origenXR = new GameObject("Origen_de_seguimiento_XR").transform;
+            origenXR.SetParent(jugador, false);
+            camara.SetParent(origenXR, false);
+            cuerpoJugador = jugador.GetComponent<CharacterController>();
+            if (!cuerpoJugador) cuerpoJugador = jugador.gameObject.AddComponent<CharacterController>();
+            cuerpoJugador.height = 1.65f;
+            cuerpoJugador.radius = .23f;
+            cuerpoJugador.center = Vector3.up * .825f;
+        }
+        CrearMateriales();
+        PrepararEscenario();
+        MostrarFase();
+    }
+
+    void Update()
+    {
+        if (!camara || !linea) return;
+        AjustarAlturaXR();
+        bool clic = Input.GetMouseButtonDown(0);
+        var ray = camara.GetComponent<Camera>().ScreenPointToRay(Input.mousePosition);
+        dispositivos.Clear();
+        InputDevices.GetDevicesAtXRNode(XRNode.RightHand, dispositivos);
+        bool gatillo = false;
+        Ray rayoXR = ray;
+        bool agarrePC = Input.GetMouseButton(1);
+        bool agarre = agarrePC;
+        Ray rayoAgarre = ray;
+        Quaternion rotacion = camara.rotation;
+        bool hayMando = false;
+        foreach (var d in dispositivos)
+        {
+            if (!jugador || !d.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 p)
+                || !d.TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion q)) continue;
+            hayMando = true;
+            d.TryGetFeatureValue(CommonUsages.gripButton, out bool grip);
+            d.TryGetFeatureValue(CommonUsages.grip, out float fuerza);
+            if (!agarreConMouse) agarre |= grip || fuerza > .65f;
+            var rayoMando = RayoDeMando(p, q);
+            rayoXR = rayoMando;
+            if (!agarrePC && !agarreConMouse)
+            {
+                rayoAgarre = rayoMando;
+                rotacion = jugador.rotation * q;
+            }
+            linea.SetPosition(0, rayoMando.origin);
+            bool impacto = Physics.Raycast(rayoMando, out RaycastHit golpe, 8f, Physics.DefaultRaycastLayers,
+                QueryTriggerInteraction.Ignore);
+            Vector3 punta = impacto ? golpe.point : rayoMando.GetPoint(4f);
+            linea.SetPosition(1, punta);
+            if (impacto)
+            {
+                puntoRayo.position = punta + golpe.normal * .004f;
+                puntoRayo.rotation = Quaternion.FromToRotation(Vector3.up, golpe.normal);
+            }
+            puntoRayo.GetComponent<Renderer>().sharedMaterial =
+                impacto && EsObjetivoActual(golpe.collider.gameObject) ? verde : amarillo;
+            puntoRayo.gameObject.SetActive(impacto);
+            d.TryGetFeatureValue(CommonUsages.triggerButton, out gatillo);
+            if (!gatillo && d.TryGetFeatureValue(CommonUsages.trigger, out float presion))
+                gatillo = presion > .65f;
+            if (!clic && gatillo && !gatilloAnterior) ray = rayoMando;
+            break;
+        }
+        linea.enabled = hayMando;
+        if (!hayMando) puntoRayo.gameObject.SetActive(false);
+        MoverJugador();
+        ActualizarMarcaObjetivo();
+        bool pulsacion = (clic || gatillo && !gatilloAnterior) && EsFaseDeAgarre();
+        if (pulsacion && !agarre)
+        {
+            if (agarrePorPulsacion)
+            {
+                Soltar(ray, !clic);
+                agarrePorPulsacion = false;
+            }
+            else if (!enMano)
+            {
+                Agarrar(ray);
+                agarrePorPulsacion = enMano != null;
+                agarreConMouse = clic;
+            }
+        }
+        if (agarre && !agarreAnterior && !enMano)
+        {
+            Agarrar(rayoAgarre);
+            agarreConMouse = enMano && agarrePC;
+        }
+        if (enMano && (agarre || agarrePorPulsacion))
+        {
+            var transporte = agarrePorPulsacion ? (agarreConMouse ? ray : rayoXR) : rayoAgarre;
+            enMano.transform.SetPositionAndRotation(transporte.GetPoint(distanciaAgarre), rotacion);
+        }
+        if (enMano && !agarrePorPulsacion && !agarre && agarreAnterior)
+        {
+            Soltar(rayoAgarre, hayMando && !agarreConMouse);
+            agarreConMouse = false;
+        }
+        agarreAnterior = agarre;
+        if (fase == 5)
+            LimpiarBandeja(gatillo ? rayoXR : ray, gatillo || Input.GetMouseButton(0));
+        else if (!pulsacion && fase < 10 && (clic || Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.T)
+            || (gatillo && !gatilloAnterior))) Interactuar(ray);
+        gatilloAnterior = gatillo;
+        if (Input.GetKeyDown(KeyCode.R)) SceneManager.LoadScene(SceneManager.GetActiveScene().name);
+        if (mensajeHasta > 0 && Time.time > mensajeHasta) { mensajeHasta = 0; MostrarFase(); }
+    }
+
+    bool EsFaseDeAgarre() => fase == 2 || fase == 3 || fase == 4 || fase == 6 || fase == 8;
+
+    void AjustarAlturaXR()
+    {
+        if (!origenXR) return;
+        if (subsistemaXR == null || !subsistemaXR.running)
+        {
+            SubsystemManager.GetSubsystems(subsistemasXR);
+            subsistemaXR = subsistemasXR.Find(s => s.running);
+            if (subsistemaXR != null &&
+                (subsistemaXR.GetSupportedTrackingOriginModes() & TrackingOriginModeFlags.Floor) != 0)
+                subsistemaXR.TrySetTrackingOriginMode(TrackingOriginModeFlags.Floor);
+        }
+
+        // En modo Device el visor mide desde los ojos. En Floor ya incluye la altura real.
+        float ajuste = subsistemaXR != null && subsistemaXR.running &&
+            subsistemaXR.GetTrackingOriginMode() == TrackingOriginModeFlags.Device ? AlturaOjos : 0f;
+        origenXR.localPosition = Vector3.up * ajuste;
+    }
+
+    void ActualizarMarcaObjetivo()
+    {
+        Transform destino = null;
+        switch (fase)
+        {
+            case 0:
+            case 9: destino = panelAlerta; break;
+            case 1:
+                destino = SiguienteContaminado(g => !g.name.Contains("Identificado"));
+                break;
+            case 2:
+                destino = enMano ? carrito : SiguienteContaminado(g => !retiradosUnicos.Contains(g));
+                break;
+            case 3:
+                destino = enMano ? contenedor : SiguienteContaminado(g => g.activeInHierarchy);
+                break;
+            case 4: destino = enMano ? contenedor : pano; break;
+            case 5: destino = bandeja; break;
+            case 6:
+                destino = estacion.Find(enMano ? "Soporte_" + Modelos[ordenCorrecto] : NombreOrden(ordenCorrecto));
+                break;
+            case 7: destino = pano; break;
+            case 8: destino = enMano ? pano : etiqueta.transform; break;
+        }
+        marcaObjetivo.gameObject.SetActive(destino != null);
+        if (!destino) return;
+        var caja = destino.GetComponent<Collider>().bounds;
+        bool panel = destino == panelAlerta;
+        marcaObjetivo.position = panel
+            ? new Vector3(caja.min.x + .12f, caja.center.y, caja.min.z - .006f)
+            : new Vector3(caja.center.x, caja.max.y + .005f, caja.center.z);
+        marcaObjetivo.rotation = panel ? Quaternion.Euler(90f, 0f, 0f) : Quaternion.identity;
+    }
+
+    Transform SiguienteContaminado(System.Predicate<GameObject> criterio)
+    {
+        var objetivo = contaminados.Find(criterio);
+        return objetivo ? objetivo.transform : null;
+    }
+
+    Ray RayoDeMando(Vector3 posicion, Quaternion rotacion)
+    {
+        foreach (var dispositivo in UnityEngine.InputSystem.InputSystem.devices)
+        {
+            if (!(dispositivo is OculusTouchControllerProfile.OculusTouchController mando)
+                || !mando.usages.Contains(UnityEngine.InputSystem.CommonUsages.RightHand)) continue;
+            var apuntado = mando.pointerRotation.ReadValue();
+            if (Quaternion.Dot(apuntado, apuntado) < .5f) continue;
+            posicion = mando.pointerPosition.ReadValue();
+            rotacion = apuntado;
+            break;
+        }
+        return new Ray(origenXR.TransformPoint(posicion), origenXR.rotation * rotacion * Vector3.forward);
+    }
+
+    bool EsObjetivoActual(GameObject objeto)
+    {
+        switch (fase)
+        {
+            case 0:
+            case 9: return objeto.name == "Panel_alerta_contaminacion";
+            case 1: return EsContaminado(objeto) && !objeto.name.Contains("Identificado");
+            case 2: return enMano ? objeto == carrito.gameObject : EsContaminado(objeto) && !retiradosUnicos.Contains(objeto);
+            case 3: return enMano ? objeto == contenedor.gameObject : retiradosUnicos.Contains(objeto);
+            case 4: return objeto == (enMano ? contenedor.gameObject : pano.gameObject);
+            case 5: return objeto == bandeja.gameObject;
+            case 6: return objeto.name == (enMano ? "Soporte_" + Modelos[ordenCorrecto] : NombreOrden(ordenCorrecto));
+            case 7: return objeto == bandeja.gameObject || objeto == pano.gameObject || objeto == luzAlerta;
+            case 8: return enMano ? objeto == bandeja.gameObject || objeto == pano.gameObject : objeto == etiqueta;
+            default: return false;
+        }
+    }
+
+    void CrearMateriales()
+    {
+        limpio = NuevoMaterial("Instrumental limpio", new Color(.58f, .7f, .74f));
+        contaminado = NuevoMaterial("Contaminación", new Color(1f, .12f, .03f));
+        amarillo = NuevoMaterial("Marcador", new Color(1f, .72f, .04f));
+        verde = NuevoMaterial("Seguro", new Color(.08f, .85f, .38f));
+        oscuro = NuevoMaterial("Panel", new Color(.015f, .08f, .1f));
+        tela = NuevoMaterial("Paño", new Color(.02f, .48f, .38f));
+        plastico = NuevoMaterial("Plástico azul mate", new Color(.035f, .21f, .32f));
+        papel = NuevoMaterial("Papel de etiqueta", new Color(.98f, .86f, .52f));
+        acero = new[]
+        {
+            NuevoMaterial("Acero satinado", new Color(.78f, .82f, .87f)),
+            NuevoMaterial("Acero pulido", new Color(.65f, .72f, .77f)),
+            NuevoMaterial("Acero cepillado", new Color(.49f, .57f, .62f))
+        };
+        tela.SetFloat("_Smoothness", .06f);
+        plastico.SetFloat("_Smoothness", .24f);
+        papel.SetFloat("_Smoothness", .04f);
+        gomaRuedas = Acabado("Goma de las ruedas", .055f, .065f, .075f, .12f);
+        metalCarrito = Acabado("Metal del carrito", .61f, .67f, .72f, .42f, .5f);
+        cuerpoContenedor = Acabado("Cuerpo del contenedor", .34f, .13f, .12f, .24f);
+        tapaContenedor = Acabado("Tapa naranja", .92f, .32f, .15f, .32f);
+        bocaContenedor = Acabado("Boca del contenedor", .11f, .055f, .04f, .14f);
+        guiaBandeja = Acabado("Guías de bandeja", .25f, .37f, .45f, .4f, .45f);
+        baseSoporte = Acabado("Base de soporte", .12f, .18f, .23f, .24f);
+        tramaLimpia = Acabado("Trama limpia", .18f, .61f, .48f, .06f);
+        panoUsado = Acabado("Paño naranja", .84f, .22f, .13f, .06f);
+        tramaUsada = Acabado("Trama naranja", .98f, .43f, .31f, .06f);
+        coloresSoportes = new[]
+        {
+            Acabado("Bisturí · azul", .24f, .52f, .64f, .32f),
+            Acabado("Tijeras · verde", .22f, .49f, .34f, .32f),
+            Acabado("Pinza · morado", .49f, .32f, .55f, .32f)
+        };
+        foreach (var metal in acero)
+        {
+            metal.SetFloat("_Metallic", .65f);
+            metal.SetFloat("_Smoothness", .48f);
+        }
+    }
+
+    Material Acabado(string nombre, float r, float g, float b, float brillo, float metal = 0f)
+    {
+        var material = NuevoMaterial(nombre, new Color(r, g, b));
+        material.SetFloat("_Smoothness", brillo);
+        material.SetFloat("_Metallic", metal);
+        return material;
+    }
+
+    Material NuevoMaterial(string nombre, Color color)
+    {
+        var shader = Shader.Find("Universal Render Pipeline/Lit"); if (!shader) shader = Shader.Find("Standard");
+        var material = new Material(shader); material.name = nombre; material.color = color;
+        if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", color); return material;
+    }
+
+    void PrepararEscenario()
+    {
+        modelos = new GameObject[Modelos.Length];
+        for (int i = 0; i < modelos.Length; i++) modelos[i] = GameObject.Find(Modelos[i]);
+        foreach (var objeto in FindObjectsOfType<Transform>())
+        {
+            string nombre = objeto.name;
+            if (nombre.StartsWith("Indicador_") || nombre.StartsWith("Etiqueta_objetivo_")
+                || nombre == "Panel_de_titulo" || nombre == "Titulo_del_nivel"
+                || nombre == "Estado_del_nivel" || nombre == "Instrucciones"
+                || nombre == "Luz_de_alerta" || nombre == "Panel_para_continuar"
+                || nombre == "Texto_de_salida" || nombre == "Monitor_Signos_Vitales"
+                || nombre == "Pantalla_activa" || nombre == "Trazo_ECG"
+                || nombre == "Cuerpo_del_paciente" || nombre == "Cabeza_del_paciente"
+                || nombre == "Cobija" || nombre == "Bisturi" || nombre == "Tijeras_Quirurgicas"
+                || nombre == "Pinza_Hemostatica" || nombre == "Bandeja_de_acero")
+                objeto.gameObject.SetActive(false);
+        }
+        var objetoRayo = GameObject.Find("Rayo_de_interaccion");
+        if (objetoRayo) objetoRayo.SetActive(false);
+        linea = gameObject.AddComponent<LineRenderer>();
+        linea.useWorldSpace = true;
+        linea.positionCount = 2;
+        linea.startWidth = .009f;
+        linea.endWidth = .003f;
+        linea.material = amarillo;
+        linea.enabled = false;
+        foreach (string nombre in new[] { "Mano_izquierda", "Mano_derecha" })
+        {
+            var mano = GameObject.Find(nombre);
+            if (mano)
+                foreach (var render in mano.GetComponentsInChildren<Renderer>())
+                    render.enabled = false;
+        }
+        var punto = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        punto.name = "Punto_de_interaccion";
+        punto.transform.SetParent(transform);
+        punto.transform.localScale = new Vector3(.027f, .0015f, .027f);
+        punto.GetComponent<Collider>().enabled = false;
+        punto.GetComponent<Renderer>().sharedMaterial = amarillo;
+        puntoRayo = punto.transform;
+        punto.SetActive(false);
+        var marca = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        marca.name = "Punto_rojo_objetivo";
+        marca.transform.SetParent(transform);
+        marca.transform.localScale = new Vector3(.075f, .004f, .075f);
+        marca.GetComponent<Collider>().enabled = false;
+        var rojoVisible = NuevoMaterial("Objetivo rojo", new Color(1f, .055f, .025f));
+        rojoVisible.EnableKeyword("_EMISSION");
+        rojoVisible.SetColor("_EmissionColor", new Color(.8f, .015f, .005f));
+        marca.GetComponent<Renderer>().sharedMaterial = rojoVisible;
+        marcaObjetivo = marca.transform;
+        marca.SetActive(false);
+        Transform raiz = new GameObject("Elementos_control_contaminacion").transform;
+        estacion = raiz;
+        var paciente = GameObject.Find("Modelo_paciente_integrado");
+        if (paciente) paciente.transform.position += new Vector3(1.45f, 0, 1.65f);
+        var camilla = GameObject.Find("Mesa_Instrumental");
+        if (camilla) camilla.transform.position += new Vector3(1.45f, 0, 1.65f);
+        if (jugador) jugador.position = new Vector3(-.55f, 0, -2.35f);
+        CrearCaja("Mesa_de_trabajo", raiz, new Vector3(-.55f, .8f, -.36f), new Vector3(2.05f, .12f, .95f), oscuro);
+        foreach (float x in new[] { -1.47f, .37f })
+            foreach (float z in new[] { -.72f, 0f })
+                CrearCaja("Pata_de_mesa", raiz, new Vector3(x, .39f, z), new Vector3(.09f, .78f, .09f), limpio);
+        bandeja = CrearAccesorio("Bandeja", "Bandeja_organizadora", raiz, new Vector3(-.55f, .90f, -.36f), new Vector3(1.93f, .08f, .83f), acero[0]).transform;
+        pano = CrearAccesorio("Pano", "Pano_quirurgico", raiz, new Vector3(-.55f, .944f, -.36f), new Vector3(1.76f, .008f, .71f), tela).transform;
+        panoLimpio = Instantiate(pano, raiz);
+        panoLimpio.name = "Pano_quirurgico_limpio";
+        panoLimpio.gameObject.SetActive(false);
+        contenedor = CrearAccesorio("Contenedor", "Contenedor_instrumentos_usados", raiz, new Vector3(.86f, .525f, -.6f), new Vector3(.65f, 1.05f, .78f), cuerpoContenedor).transform;
+        carrito = CrearAccesorio("Carrito", "Carrito_instrumental_auxiliar", raiz, new Vector3(-1.95f, .55f, -.6f), new Vector3(.67f, 1.1f, .78f), plastico).transform;
+        CrearTexto("CARRITO AUXILIAR", carrito.position + new Vector3(0, .15f, -.44f), .016f, Color.white, TextAnchor.MiddleCenter);
+        CrearTexto("INSTRUMENTOS\nUSADOS", contenedor.position + new Vector3(0, .18f, -.44f), .018f, Color.white, TextAnchor.MiddleCenter);
+
+        CrearInstrumento("Bisturi_contaminado", new Vector3(-1.13f, 1.03f, -.38f), new Vector3(.55f, .06f, .11f));
+        CrearInstrumento("Tijeras_contaminadas", new Vector3(-.55f, 1.03f, -.38f), new Vector3(.5f, .06f, .16f));
+        CrearInstrumento("Pinza_contaminada", new Vector3(.03f, 1.03f, -.38f), new Vector3(.58f, .06f, .1f));
+
+        var panel = CrearCaja("Panel_alerta_contaminacion", raiz, new Vector3(-.55f, 1.72f, .63f), new Vector3(2.12f, .68f, .1f), oscuro);
+        panelAlerta = panel.transform;
+        titulo = CrearTexto("NIVEL 3 · CONTROL DE CONTAMINACIÓN", panel.transform.position + new Vector3(0, .23f, -.08f), .020f, Color.white, TextAnchor.MiddleCenter);
+        estado = CrearTexto("", panel.transform.position + new Vector3(0, .02f, -.08f), .024f, new Color(1f, .72f, .08f), TextAnchor.MiddleCenter);
+        ayuda = CrearTexto("Gatillo: revisar | Agarre lateral: mover\nPC: clic izquierdo / mantener clic derecho", panel.transform.position + new Vector3(0, -.25f, -.08f), .012f, Color.white, TextAnchor.MiddleCenter);
+        luzAlerta = CrearCaja("Luz_alerta_contaminacion", raiz,
+            panel.transform.position + new Vector3(.96f, .23f, -.055f),
+            new Vector3(.08f, .035f, .012f), contaminado);
+    }
+
+    void CrearInstrumento(string nombre, Vector3 posicion, Vector3 escala)
+    {
+        var g = CrearModelo(nombre, contaminados.Count, posicion, escala, acero[contaminados.Count]);
+        Apoyar(g, posicion, Tope(pano));
+        contaminados.Add(g);
+        var marca = CrearCaja("Marcador_" + nombre, estacion,
+            new Vector3(posicion.x, Tope(pano) + .003f, posicion.z - .16f),
+            new Vector3(.31f, .006f, .055f), contaminado);
+        marca.GetComponent<Collider>().enabled = false;
+        marcadores.Add(marca);
+    }
+
+    void Interactuar(Ray rayo)
+    {
+        GameObject objetivo = LanzarRayo(rayo);
+        if (fase == 0) { if (objetivo && (objetivo.name.Contains("Panel_alerta") || objetivo == luzAlerta)) Avanzar(); else Mensaje("Revisa primero el panel rojo de alerta"); return; }
+        if (fase == 1) { if (EsContaminado(objetivo) && !objetivo.name.Contains("Identificado")) { objetivo.name += "_Identificado"; identificados++; ConfirmarMarca(objetivo); Mensaje("Contaminación identificada: " + identificados + "/3"); if (identificados == 3) Avanzar(); } else Mensaje("Selecciona un instrumento con marca roja"); return; }
+        if (fase == 2 || fase == 3 || fase == 4 || fase == 6 || fase == 8)
+        {
+            Mensaje("Mantén el agarre lateral o el clic derecho");
+            return;
+        }
+        if (fase == 7) { if (objetivo == bandeja.gameObject || objetivo == pano.gameObject || objetivo == luzAlerta) { verificado = separados == 3 && panoCambiado && bandejaLimpia; if (verificado) Avanzar(); else Mensaje("Todavía hay una fuente de contaminación"); } else Mensaje("Revisa la bandeja y la luz de alerta"); return; }
+        if (fase == 9) { if (objetivo && objetivo.name.Contains("Panel_alerta")) Completar(); else Mensaje("Confirma el estado en el panel"); }
+    }
+
+    void MoverJugador()
+    {
+        if (!jugador) return;
+        var mando = InputDevices.GetDeviceAtXRNode(XRNode.LeftHand);
+        mando.TryGetFeatureValue(CommonUsages.primary2DAxis, out Vector2 eje);
+        if (Input.GetKey(KeyCode.W)) eje.y += 1f;
+        if (Input.GetKey(KeyCode.S)) eje.y -= 1f;
+        if (Input.GetKey(KeyCode.D)) eje.x += 1f;
+        if (Input.GetKey(KeyCode.A)) eje.x -= 1f;
+        var adelante = Vector3.ProjectOnPlane(camara.forward, Vector3.up).normalized;
+        var derecha = Vector3.Cross(Vector3.up, adelante);
+        var movimiento = Vector2.ClampMagnitude(eje, 1f);
+        Vector3 siguiente = jugador.position + (adelante * movimiento.y + derecha * movimiento.x) * Time.deltaTime * 1.5f;
+        siguiente.x = Mathf.Clamp(siguiente.x, -3.3f, 3.3f);
+        siguiente.z = Mathf.Clamp(siguiente.z, -3.55f, 3.35f);
+        if (cuerpoJugador) cuerpoJugador.Move(siguiente - jugador.position);
+        var derecho = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
+        derecho.TryGetFeatureValue(CommonUsages.primary2DAxis, out Vector2 giro);
+        bool girando = Mathf.Abs(giro.x) > .72f;
+        if (girando && !giroAnterior)
+            jugador.RotateAround(camara.position, Vector3.up, Mathf.Sign(giro.x) * 30f);
+        giroAnterior = girando;
+    }
+
+    void LimpiarBandeja(Ray ray, bool pulsado)
+    {
+        if (!pulsado || !bandeja.GetComponent<Collider>().Raycast(ray, out RaycastHit golpe, 8f))
+        {
+            puntoLimpieza = null;
+            return;
+        }
+        if (puntoLimpieza.HasValue)
+            recorridoLimpieza += Mathf.Min(.12f, Vector3.Distance(puntoLimpieza.Value, golpe.point));
+        puntoLimpieza = golpe.point;
+        estado.text = "FASE 6/10 · LIMPIEZA\n" + Mathf.Clamp((int)(recorridoLimpieza * 100f), 0, 100) + "%";
+        if (recorridoLimpieza < 1f) return;
+
+        pano = panoLimpio;
+        pano.gameObject.SetActive(true);
+        bandejaLimpia = true;
+        CrearInstrumentosLimpios();
+        Avanzar();
+    }
+
+    void Agarrar(Ray ray)
+    {
+        var objeto = LanzarRayo(ray);
+        if (!SePuedeAgarrar(objeto))
+        {
+            float mejor = .22f;
+            objeto = null;
+            foreach (var col in Physics.OverlapSphere(ray.origin, mejor, Physics.DefaultRaycastLayers,
+                         QueryTriggerInteraction.Ignore))
+            {
+                float distancia = Vector3.Distance(ray.origin, col.ClosestPoint(ray.origin));
+                if (distancia > mejor || !SePuedeAgarrar(col.gameObject)) continue;
+                mejor = distancia;
+                objeto = col.gameObject;
+            }
+        }
+        if (!objeto)
+        {
+            Mensaje("Acerca el mando o apunta al objeto indicado");
+            return;
+        }
+        enMano = objeto;
+        origenAgarre = objeto.transform.position;
+        rotacionAgarre = objeto.transform.rotation;
+        distanciaAgarre = Mathf.Clamp(Vector3.Dot(origenAgarre - ray.origin, ray.direction), .18f, 6f);
+        objeto.GetComponent<Collider>().enabled = false;
+    }
+
+    bool SePuedeAgarrar(GameObject objeto) => objeto && (
+        fase == 2 && EsContaminado(objeto) && !retiradosUnicos.Contains(objeto)
+        || fase == 3 && retiradosUnicos.Contains(objeto)
+        || fase == 4 && objeto == pano.gameObject
+        || fase == 6 && objeto.name == NombreOrden(ordenCorrecto)
+        || fase == 8 && objeto == etiqueta);
+
+    bool Sobre(Ray ray, Transform destino, bool vr)
+    {
+        if (destino.GetComponent<Collider>().Raycast(ray, out _, 8f)) return true;
+        if (!vr) return false;
+        var zona = destino.GetComponent<Collider>().bounds;
+        zona.Expand(new Vector3(.3f, .65f, .3f));
+        return zona.Contains(enMano.transform.position);
+    }
+
+    void Soltar(Ray ray, bool vr)
+    {
+        var objeto = enMano;
+        bool colocado = false;
+        switch (fase)
+        {
+            case 2:
+                if (Sobre(ray, carrito, vr))
+                {
+                    objeto.transform.rotation = rotacionAgarre;
+                    Apoyar(objeto, carrito.position + new Vector3(0, 0, -.24f + retirados * .24f), Tope(carrito));
+                    retiradosUnicos.Add(objeto);
+                    marcadores[contaminados.IndexOf(objeto)].SetActive(false);
+                    colocado = true;
+                    if (++retirados == 3) Avanzar();
+                }
+                break;
+            case 3:
+                if (Sobre(ray, contenedor, vr))
+                {
+                    objeto.SetActive(false);
+                    colocado = true;
+                    if (++separados == 3) Avanzar();
+                }
+                break;
+            case 4:
+                if (Sobre(ray, contenedor, vr))
+                {
+                    objeto.SetActive(false);
+                    panoCambiado = true;
+                    colocado = true;
+                    Avanzar();
+                }
+                break;
+            case 6:
+                var soporte = estacion.Find("Soporte_" + Modelos[ordenCorrecto]);
+                if (Sobre(ray, soporte, vr))
+                {
+                    objeto.transform.rotation = rotacionAgarre;
+                    Apoyar(objeto, Puesto(ordenCorrecto), Tope(soporte));
+                    colocado = true;
+                    if (++ordenCorrecto == 3) Avanzar();
+                }
+                break;
+            case 8:
+                if (Sobre(ray, bandeja, vr) || Sobre(ray, pano, vr))
+                {
+                    objeto.transform.rotation = rotacionAgarre;
+                    Apoyar(objeto, bandeja.position + new Vector3(.63f, 0, -.25f), Tope(pano));
+                    colocado = true;
+                    Avanzar();
+                }
+                break;
+        }
+        if (!colocado)
+        {
+            objeto.transform.position = origenAgarre;
+            Mensaje("Suelta sobre el destino indicado");
+        }
+        objeto.transform.rotation = rotacionAgarre;
+        objeto.GetComponent<Collider>().enabled = true;
+        enMano = null;
+    }
+
+    GameObject LanzarRayo(Ray rayo)
+    {
+        return Physics.Raycast(rayo, out RaycastHit golpe, 8f, Physics.DefaultRaycastLayers,
+            QueryTriggerInteraction.Ignore) ? golpe.collider.gameObject : null;
+    }
+
+    GameObject CrearModelo(string nombre, int indice, Vector3 posicion, Vector3 escala, Material material)
+    {
+        escala *= .58f;
+        if (!modelos[indice] || modelos[indice].GetComponentsInChildren<MeshRenderer>(true).Length == 0)
+            return CrearCaja(nombre, estacion, posicion, escala, material);
+        var objetivo = new GameObject(nombre);
+        objetivo.transform.SetParent(estacion);
+        objetivo.transform.position = posicion;
+        var copia = Instantiate(modelos[indice], objetivo.transform);
+        copia.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+        copia.transform.localScale = Vector3.one;
+        copia.SetActive(true);
+        foreach (var col in copia.GetComponentsInChildren<Collider>()) col.enabled = false;
+        var renders = copia.GetComponentsInChildren<MeshRenderer>();
+        var limites = renders[0].bounds;
+        foreach (var render in renders)
+        {
+            limites.Encapsulate(render.bounds);
+            var materiales = render.sharedMaterials;
+            for (int i = 0; i < materiales.Length; i++) materiales[i] = material;
+            render.sharedMaterials = materiales;
+        }
+        float largo = Mathf.Max(limites.size.x, limites.size.y, limites.size.z);
+        float factor = escala.x / Mathf.Max(.001f, largo);
+        copia.transform.localScale *= factor;
+        copia.transform.position -= (limites.center - posicion) * factor;
+        objetivo.AddComponent<BoxCollider>().size = Vector3.Max(limites.size * factor, new Vector3(.24f, .07f, .12f));
+        return objetivo;
+    }
+
+    Vector3 Puesto(int i) => new Vector3(-1.13f + i * .58f, 1.04f, -.44f);
+
+    static float Tope(Transform superficie) => superficie.position.y + superficie.lossyScale.y * .5f;
+
+    static void Apoyar(GameObject objeto, Vector3 posicion, float altura)
+    {
+        objeto.transform.position = posicion;
+        float baseVisible = float.PositiveInfinity;
+        foreach (var render in objeto.GetComponentsInChildren<Renderer>())
+            baseVisible = Mathf.Min(baseVisible, render.bounds.min.y);
+        if (!float.IsPositiveInfinity(baseVisible))
+            objeto.transform.position += Vector3.up * (altura - baseVisible);
+    }
+
+    void CrearInstrumentosLimpios()
+    {
+        for (int i = 0; i < 3; i++)
+        {
+            var soporte = Puesto(i);
+            soporte.y = Tope(pano) + .015f;
+            CrearAccesorio(ModelosSoportes[i], "Soporte_" + Modelos[i], estacion, soporte, new Vector3(.5f, .03f, .27f), coloresSoportes[i]);
+            CrearTexto((i + 1) + ". " + new[] { "Bisturí", "Tijeras", "Pinza" }[i],
+                Puesto(i) + new Vector3(0, -.1f, -.23f), .012f, Color.white, TextAnchor.MiddleCenter);
+            var posicion = Puesto(i) + Vector3.forward * .28f;
+            var instrumento = CrearModelo(NombreOrden(i), i, posicion, new Vector3(.44f, .08f, .15f), acero[i]);
+            Apoyar(instrumento, posicion, Tope(pano));
+        }
+        etiqueta = CrearAccesorio("Etiqueta", "Etiquetas_correspondientes", estacion,
+            carrito.position + new Vector3(0, .56f, -.2f), new Vector3(.38f, .02f, .28f), papel);
+    }
+
+    string NombreOrden(int i) { return i == 0 ? "Bisturi_limpio" : i == 1 ? "Tijeras_limpias" : "Pinza_limpia"; }
+    bool EsContaminado(GameObject g) { return g && contaminados.Contains(g); }
+    void ConfirmarMarca(GameObject g)
+    {
+        var marca = marcadores[contaminados.IndexOf(g)];
+        marca.GetComponent<Renderer>().sharedMaterial = amarillo;
+    }
+    void Avanzar()
+    {
+        fase++;
+        mensajeHasta = 0;
+        if (fase == 4)
+        {
+            // Al retirar el instrumental el paño queda recogido en el centro de la bandeja.
+            pano.localScale = new Vector3(.49f, .012f, .33f);
+            pano.position = new Vector3(bandeja.position.x, Tope(bandeja) + .006f, bandeja.position.z);
+            PintarAccesorio(pano, "Pano", panoUsado);
+            ActualizarMarcaObjetivo();
+        }
+        MostrarFase();
+    }
+    void MostrarFase() { if (estado) estado.text = "FASE " + (fase + 1) + "/10\n" + Fases[fase]; }
+    void Mensaje(string texto) { if (estado) estado.text = texto; mensajeHasta = Time.time + 1.4f; }
+    void Completar() { fase = 10; mensajeHasta = 0; if (estado) { estado.text = "CAMPO QUIRÚRGICO SEGURO\nNivel 3 completado"; estado.color = verde.color; } if (luzAlerta) luzAlerta.GetComponent<Renderer>().material = verde; Invoke("IrSiguienteNivel", 2f); }
+    void IrSiguienteNivel() { SceneManager.LoadScene("Nivel_4_Recuperacion"); }
+
+    GameObject CrearAccesorio(string recurso, string nombre, Transform padre, Vector3 posicion, Vector3 escala, Material material)
+    {
+        var objeto = CrearCaja(nombre, padre, posicion, escala, material);
+        var modelo = Resources.Load<GameObject>("Nivel3/" + recurso);
+        if (!modelo) return objeto;
+
+        var visual = Instantiate(modelo, objeto.transform);
+        visual.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+        visual.transform.localScale = Vector3.one;
+        var mallas = visual.GetComponentsInChildren<MeshFilter>();
+        if (mallas.Length == 0)
+        {
+            visual.SetActive(false);
+            return objeto;
+        }
+
+        var limites = new Bounds();
+        bool primerPunto = true;
+        foreach (var malla in mallas)
+        {
+            if (!malla.sharedMesh) continue;
+            var local = malla.sharedMesh.bounds;
+            var aCaja = objeto.transform.worldToLocalMatrix * malla.transform.localToWorldMatrix;
+            for (int esquina = 0; esquina < 8; esquina++)
+            {
+                var punto = new Vector3(
+                    (esquina & 1) == 0 ? local.min.x : local.max.x,
+                    (esquina & 2) == 0 ? local.min.y : local.max.y,
+                    (esquina & 4) == 0 ? local.min.z : local.max.z);
+                punto = aCaja.MultiplyPoint3x4(punto);
+                if (primerPunto) { limites = new Bounds(punto, Vector3.zero); primerPunto = false; }
+                else limites.Encapsulate(punto);
+            }
+        }
+        if (primerPunto)
+        {
+            visual.SetActive(false);
+            return objeto;
+        }
+
+        var tamano = limites.size;
+        var ajuste = new Vector3(1f / Mathf.Max(.001f, tamano.x),
+            1f / Mathf.Max(.001f, tamano.y), 1f / Mathf.Max(.001f, tamano.z));
+        visual.transform.localScale = ajuste;
+        visual.transform.localPosition = -Vector3.Scale(limites.center, ajuste);
+        foreach (var col in visual.GetComponentsInChildren<Collider>()) col.enabled = false;
+        objeto.GetComponent<Renderer>().enabled = false;
+        PintarAccesorio(objeto.transform, recurso, material);
+        return objeto;
+    }
+
+    void PintarAccesorio(Transform accesorio, string recurso, Material material)
+    {
+        foreach (var render in accesorio.GetComponentsInChildren<Renderer>())
+        {
+            string pieza = render.name.Split('.')[0];
+            Material acabado = material;
+            if (recurso == "Carrito")
+            {
+                if (pieza == "Rueda") acabado = gomaRuedas;
+                else if (pieza == "Columna" || pieza == "Tirador" || pieza == "Estante") acabado = metalCarrito;
+            }
+            else if (recurso == "Contenedor")
+            {
+                if (pieza == "Tapa") acabado = tapaContenedor;
+                else if (pieza == "Boca") acabado = bocaContenedor;
+            }
+            else if (recurso == "Bandeja" && pieza == "Guia") acabado = guiaBandeja;
+            else if (recurso.StartsWith("Soporte") && pieza == "Base") acabado = baseSoporte;
+            else if (recurso == "Pano" && pieza == "Trama")
+                acabado = material == panoUsado ? tramaUsada : tramaLimpia;
+
+            var materiales = render.sharedMaterials;
+            for (int i = 0; i < materiales.Length; i++) materiales[i] = acabado;
+            render.sharedMaterials = materiales;
+        }
+    }
+
+    GameObject CrearCaja(string nombre, Transform padre, Vector3 posicion, Vector3 escala, Material material)
+    {
+        var g = GameObject.CreatePrimitive(PrimitiveType.Cube); g.name = nombre; if (padre) g.transform.SetParent(padre); g.transform.position = posicion; g.transform.localScale = escala; g.GetComponent<Renderer>().material = material; return g;
+    }
+
+    TextMesh CrearTexto(string contenido, Vector3 posicion, float tamano, Color color, TextAnchor ancla)
+    {
+        var g = new GameObject("Texto_" + contenido.Replace(' ', '_')); g.transform.position = posicion; g.transform.rotation = Quaternion.identity;
+        var t = g.AddComponent<TextMesh>(); t.text = contenido; t.fontSize = 48; t.characterSize = tamano; t.anchor = ancla; t.alignment = TextAlignment.Center; t.color = color; t.fontStyle = FontStyle.Bold; return t;
+    }
+}
