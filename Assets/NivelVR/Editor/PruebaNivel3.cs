@@ -47,29 +47,39 @@ static class PruebaNivel3
 
     static IEnumerator Recorrido()
     {
+        VerificarCamilla("Camilla_del_nivel_3");
         var panel = Buscar("Panel_alerta_contaminacion");
         var sucios = new[] { Buscar("Bisturi_contaminado"), Buscar("Tijeras_contaminadas"), Buscar("Pinza_contaminada") };
-        var carrito = Buscar("Carrito_instrumental_auxiliar");
         var contenedor = Buscar("Contenedor_instrumentos_usados");
         var pano = Buscar("Pano_quirurgico");
         var bandeja = Buscar("Bandeja_organizadora");
         Pulsar(panel); Fase(1); yield return null;
-        foreach (var objeto in sucios) { Pulsar(objeto); yield return null; }
+        foreach (var objeto in sucios)
+        {
+            var marca = Buscar("Marcador_" + objeto.name);
+            Llamar("Interactuar", Apuntar(marca, objeto));
+            yield return null;
+        }
         Fase(2);
-        foreach (var objeto in sucios) { Mover(objeto, carrito); yield return null; }
+        Pulsar(contenedor);
         Fase(3);
         foreach (var objeto in sucios) { Mover(objeto, contenedor); yield return null; }
         Fase(4);
         if (!pano.activeInHierarchy) throw new InvalidOperationException("El paño usado no está visible al iniciar la fase 5.");
         Mover(pano, contenedor); Fase(5); yield return null;
         var superficie = bandeja.GetComponent<Collider>().bounds;
-        for (int i = 0; i <= 16; i++)
+        var centro = superficie.center;
+        centro.y = superficie.max.y;
+        Llamar("LimpiarBandeja", Hacia(centro), false, 1f);
+        if (Array.Exists(Leer<float[]>("limpieza"), tiempo => tiempo > 0f))
+            throw new InvalidOperationException("La bandeja avanza sin mantener pulsado.");
+        for (int i = 0; i < 3; i++)
         {
-            var punto = superficie.center;
-            punto.x = Mathf.Lerp(superficie.min.x + .05f, superficie.max.x - .05f, i / 16f);
-            punto.y = superficie.max.y - .001f;
-            Llamar("LimpiarBandeja", Hacia(punto), true);
-            if (Leer<int>("fase") == 6) break;
+            var punto = centro;
+            punto.x = Mathf.Lerp(superficie.min.x, superficie.max.x, (i + .5f) / 3f);
+            Llamar("LimpiarBandeja", Hacia(punto), true, .5f);
+            if (i < 2 && Leer<int>("fase") != 5)
+                throw new InvalidOperationException("La limpieza terminó antes de cubrir las tres zonas.");
             yield return null;
         }
         Fase(6);
@@ -80,11 +90,33 @@ static class PruebaNivel3
         Fase(7); Pulsar(pano); Fase(8); yield return null;
         Mover(Buscar("Etiquetas_correspondientes"), pano); Fase(9); yield return null;
         Pulsar(panel); Fase(10);
+        // Espera más que el antiguo avance automático para comprobar el cierre.
+        for (int i = 0; i < 8; i++) yield return null;
+        if (SceneManager.GetActiveScene().name != "Nivel_3_Preparacion")
+            throw new InvalidOperationException("El Nivel 3 salió antes de pulsar Continuar.");
+        Pulsar(Buscar("Boton_continuar_nivel_3"));
         for (int i = 0; i < 20 && SceneManager.GetActiveScene().name != "Nivel_4_Recuperacion"; i++)
             yield return null;
         if (SceneManager.GetActiveScene().name != "Nivel_4_Recuperacion")
             throw new InvalidOperationException("El Nivel 4 no cargó.");
         Debug.Log("[Prueba Nivel 3] 10/10 completadas. Nivel 4 cargado.");
+    }
+
+    static void VerificarCamilla(string nombre)
+    {
+        var paciente = Buscar("Modelo_paciente_integrado");
+        var camilla = Buscar(nombre);
+        var colchon = Array.Find(camilla.GetComponentsInChildren<MeshRenderer>(),
+            render => render.name == "Colchon_segmentado");
+        if (!colchon) throw new InvalidOperationException("Falta el colchón de la camilla.");
+
+        float basePaciente = float.PositiveInfinity;
+        foreach (var render in paciente.GetComponentsInChildren<Renderer>())
+            if (render.enabled) basePaciente = Mathf.Min(basePaciente, render.bounds.min.y);
+        float separacion = basePaciente - colchon.bounds.max.y;
+        if (Mathf.Abs(separacion) > .02f)
+            throw new InvalidOperationException($"El paciente no está apoyado. Separación: {separacion:F3} m.");
+        Debug.Log($"[Prueba Nivel 3] Contacto del paciente con {nombre}: {separacion:F3} m.");
     }
 
     static GameObject Buscar(string nombre) => GameObject.Find(nombre)
@@ -96,7 +128,7 @@ static class PruebaNivel3
         return new Ray(origen, (punto - origen).normalized);
     }
 
-    static Ray Apuntar(GameObject objeto)
+    static Ray Apuntar(GameObject objeto, GameObject resultado = null)
     {
         Physics.SyncTransforms();
         var caja = objeto.GetComponent<Collider>().bounds;
@@ -105,7 +137,7 @@ static class PruebaNivel3
         foreach (float z in new[] { 0f, -.8f, .8f })
         {
             var ray = Hacia(caja.center + Vector3.Scale(caja.extents, new Vector3(x, y, z)));
-            if ((GameObject)Llamar("LanzarRayo", ray) == objeto) return ray;
+            if ((GameObject)Llamar("LanzarRayo", ray) == (resultado ? resultado : objeto)) return ray;
         }
         throw new InvalidOperationException("La fase " + (Leer<int>("fase") + 1) + " no puede alcanzar " + objeto.name);
     }

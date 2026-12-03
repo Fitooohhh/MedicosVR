@@ -27,8 +27,10 @@ Simulación de cirugía y atención médica en realidad virtual para Meta Quest.
 
 - Meta Quest: usa el gatillo derecho para revisar. Mantén el agarre lateral para mover un objeto y suéltalo sobre su destino. Muévete con el joystick izquierdo.
 - PC/Editor: clic izquierdo para revisar, mantén el clic derecho para mover y usa `WASD` para caminar.
-- Para limpiar, mantén el gatillo o el clic izquierdo y recorre la superficie de la bandeja.
+- Para limpiar, apunta a cada zona de la bandeja y mantén el gatillo. En PC también puedes mantener el clic izquierdo o la barra espaciadora. Cada zona cambia a verde al quedar limpia.
 - En las fases de traslado también puedes pulsar una vez el gatillo o el clic izquierdo para tomar el objeto y otra vez para soltarlo.
+- Los instrumentos usados van directo al contenedor naranja. El carrito guarda el instrumental limpio. El destino se resalta en verde cuando puedes soltar.
+- Al confirmar el campo seguro, pulsa **Continuar** para pasar al Nivel 4.
 - `R` reinicia el nivel.
 
 En Play, el menú **Medicos VR → Probar Nivel 3 completo** reproduce el recorrido con rayos de prueba y registra en la consola si llega al Nivel 4.

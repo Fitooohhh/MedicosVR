@@ -11,23 +11,25 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
 {
     static readonly string[] Fases = {
         "Revisa el panel de alerta",
-        "Identifica los instrumentos con marca roja",
-        "Agarra cada instrumento y llévalo al carrito",
-        "Lleva cada instrumento al contenedor",
-        "Retira el paño naranja de la bandeja",
-        "Mantén el gatillo y barre la bandeja descubierta",
-        "Coloca: bisturí, tijeras y pinza",
-        "Comprueba que no quede contaminación",
-        "Lleva la etiqueta amarilla a la bandeja",
-        "Confirma que el campo quirúrgico está seguro"
+        "Identifica las tres marcas rojas",
+        "Revisa el contenedor de usados",
+        "Lleva los usados al contenedor",
+        "Lleva el paño naranja al contenedor",
+        "Mantén el gatillo en cada zona",
+        "Del carrito al soporte correcto",
+        "Revisa el paño limpio",
+        "Coloca la etiqueta en la bandeja",
+        "Confirma el campo en el panel"
     };
 
     readonly List<GameObject> contaminados = new List<GameObject>();
     readonly List<GameObject> marcadores = new List<GameObject>();
     readonly List<InputDevice> dispositivos = new List<InputDevice>();
-    TextMesh titulo, estado, ayuda;
+    TextMesh estado, ayuda;
+    Camera camaraVista;
     Transform camara, jugador, bandeja, contenedor, pano, panoLimpio, carrito;
-    LineRenderer linea;
+    LineRenderer linea, contorno;
+    GameObject botonContinuar;
     Transform puntoRayo;
     Transform marcaObjetivo, panelAlerta;
     Transform origenXR;
@@ -45,13 +47,14 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
     bool agarrePorPulsacion;
     bool giroAnterior;
     float distanciaAgarre;
-    float recorridoLimpieza;
-    Vector3? puntoLimpieza;
+    float alturaEstante;
+    const float SegundosPorZona = .45f;
+    readonly float[] limpieza = new float[3];
+    readonly Transform[] zonasLimpieza = new Transform[3];
     static readonly string[] Modelos = { "Bisturi", "Tijeras_Quirurgicas", "Pinza_Hemostatica" };
     static readonly string[] ModelosSoportes = { "SoporteBisturi", "SoporteTijeras", "SoportePinza" };
-    readonly HashSet<GameObject> retiradosUnicos = new HashSet<GameObject>();
     GameObject luzAlerta;
-    int fase, identificados, retirados, separados, ordenCorrecto;
+    int fase, identificados, separados, ordenCorrecto;
     bool gatilloAnterior, panoCambiado, bandejaLimpia, verificado;
     float mensajeHasta;
     Material limpio, contaminado, amarillo, verde, oscuro, tela, plastico, papel;
@@ -80,7 +83,8 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
     {
         var objetoCamara = GameObject.Find("Camara_VR");
         var principal = Camera.main;
-        camara = objetoCamara ? objetoCamara.transform : principal ? principal.transform : null;
+        camaraVista = objetoCamara ? objetoCamara.GetComponent<Camera>() : principal;
+        camara = camaraVista ? camaraVista.transform : null;
         jugador = camara ? camara.parent : null;
         if (jugador)
         {
@@ -103,7 +107,9 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
         if (!camara || !linea) return;
         AjustarAlturaXR();
         bool clic = Input.GetMouseButtonDown(0);
-        var ray = camara.GetComponent<Camera>().ScreenPointToRay(Input.mousePosition);
+        var ojo = camaraVista.stereoEnabled ? Camera.MonoOrStereoscopicEye.Left : Camera.MonoOrStereoscopicEye.Mono;
+        var rayoMouse = camaraVista.ScreenPointToRay(Input.mousePosition, ojo);
+        var ray = rayoMouse;
         dispositivos.Clear();
         InputDevices.GetDevicesAtXRNode(XRNode.RightHand, dispositivos);
         bool gatillo = false;
@@ -128,19 +134,6 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
                 rayoAgarre = rayoMando;
                 rotacion = jugador.rotation * q;
             }
-            linea.SetPosition(0, rayoMando.origin);
-            bool impacto = Physics.Raycast(rayoMando, out RaycastHit golpe, 8f, Physics.DefaultRaycastLayers,
-                QueryTriggerInteraction.Ignore);
-            Vector3 punta = impacto ? golpe.point : rayoMando.GetPoint(4f);
-            linea.SetPosition(1, punta);
-            if (impacto)
-            {
-                puntoRayo.position = punta + golpe.normal * .004f;
-                puntoRayo.rotation = Quaternion.FromToRotation(Vector3.up, golpe.normal);
-            }
-            puntoRayo.GetComponent<Renderer>().sharedMaterial =
-                impacto && EsObjetivoActual(golpe.collider.gameObject) ? verde : amarillo;
-            puntoRayo.gameObject.SetActive(impacto);
             d.TryGetFeatureValue(CommonUsages.triggerButton, out gatillo);
             if (!gatillo && d.TryGetFeatureValue(CommonUsages.trigger, out float presion))
                 gatillo = presion > .65f;
@@ -148,7 +141,7 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
             break;
         }
         linea.enabled = hayMando;
-        if (!hayMando) puntoRayo.gameObject.SetActive(false);
+        MostrarPunteria(hayMando ? rayoXR : rayoMouse, hayMando);
         MoverJugador();
         ActualizarMarcaObjetivo();
         bool pulsacion = (clic || gatillo && !gatilloAnterior) && EsFaseDeAgarre();
@@ -158,6 +151,7 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
             {
                 Soltar(ray, !clic);
                 agarrePorPulsacion = false;
+                agarreConMouse = false;
             }
             else if (!enMano)
             {
@@ -183,15 +177,39 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
         }
         agarreAnterior = agarre;
         if (fase == 5)
-            LimpiarBandeja(gatillo ? rayoXR : ray, gatillo || Input.GetMouseButton(0));
-        else if (!pulsacion && fase < 10 && (clic || Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.T)
+        {
+            bool limpiarPC = Input.GetMouseButton(0) || Input.GetKey(KeyCode.Space);
+            LimpiarBandeja(limpiarPC ? rayoMouse : rayoXR, limpiarPC || gatillo, Time.deltaTime);
+        }
+        else if (!pulsacion && fase <= 10 && (clic || Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.T)
             || (gatillo && !gatilloAnterior))) Interactuar(ray);
         gatilloAnterior = gatillo;
         if (Input.GetKeyDown(KeyCode.R)) SceneManager.LoadScene(SceneManager.GetActiveScene().name);
         if (mensajeHasta > 0 && Time.time > mensajeHasta) { mensajeHasta = 0; MostrarFase(); }
     }
 
-    bool EsFaseDeAgarre() => fase == 2 || fase == 3 || fase == 4 || fase == 6 || fase == 8;
+    void MostrarPunteria(Ray ray, bool mostrarLinea)
+    {
+        bool impacto = Physics.Raycast(ray, out RaycastHit golpe, 8f, Physics.DefaultRaycastLayers,
+            QueryTriggerInteraction.Ignore);
+        if (mostrarLinea)
+        {
+            linea.SetPosition(0, ray.origin);
+            linea.SetPosition(1, impacto ? golpe.point : ray.GetPoint(4f));
+        }
+        puntoRayo.gameObject.SetActive(impacto);
+        GameObject objetivo = impacto ? ObjetoDeMarca(golpe.collider.gameObject) : null;
+        bool valido = objetivo && EsObjetivoActual(objetivo);
+        var destino = enMano ? DestinoDeColocacion() : valido ? objetivo.transform : null;
+        bool puedeSoltar = enMano && destino && Sobre(ray, destino, mostrarLinea);
+        DibujarContorno(destino, puedeSoltar || (!enMano && valido));
+        if (!impacto) return;
+        puntoRayo.position = golpe.point + golpe.normal * .004f;
+        puntoRayo.rotation = Quaternion.FromToRotation(Vector3.up, golpe.normal);
+        puntoRayo.GetComponent<Renderer>().sharedMaterial = valido || puedeSoltar ? verde : amarillo;
+    }
+
+    bool EsFaseDeAgarre() => fase == 3 || fase == 4 || fase == 6 || fase == 8;
 
     void AjustarAlturaXR()
     {
@@ -221,14 +239,16 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
             case 1:
                 destino = SiguienteContaminado(g => !g.name.Contains("Identificado"));
                 break;
-            case 2:
-                destino = enMano ? carrito : SiguienteContaminado(g => !retiradosUnicos.Contains(g));
-                break;
+            case 2: destino = contenedor; break;
+            case 10: destino = botonContinuar.transform; break;
             case 3:
                 destino = enMano ? contenedor : SiguienteContaminado(g => g.activeInHierarchy);
                 break;
             case 4: destino = enMano ? contenedor : pano; break;
-            case 5: destino = bandeja; break;
+            case 5:
+                for (int i = 0; i < zonasLimpieza.Length; i++)
+                    if (limpieza[i] < SegundosPorZona) { destino = zonasLimpieza[i]; break; }
+                break;
             case 6:
                 destino = estacion.Find(enMano ? "Soporte_" + Modelos[ordenCorrecto] : NombreOrden(ordenCorrecto));
                 break;
@@ -237,8 +257,9 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
         }
         marcaObjetivo.gameObject.SetActive(destino != null);
         if (!destino) return;
-        var caja = destino.GetComponent<Collider>().bounds;
-        bool panel = destino == panelAlerta;
+        var col = destino.GetComponent<Collider>();
+        var caja = col && col.enabled ? col.bounds : destino.GetComponent<Renderer>().bounds;
+        bool panel = destino == panelAlerta || destino == botonContinuar.transform;
         marcaObjetivo.position = panel
             ? new Vector3(caja.min.x + .12f, caja.center.y, caja.min.z - .006f)
             : new Vector3(caja.center.x, caja.max.y + .005f, caja.center.z);
@@ -257,10 +278,11 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
         {
             if (!(dispositivo is OculusTouchControllerProfile.OculusTouchController mando)
                 || !mando.usages.Contains(UnityEngine.InputSystem.CommonUsages.RightHand)) continue;
-            var apuntado = mando.pointerRotation.ReadValue();
-            if (Quaternion.Dot(apuntado, apuntado) < .5f) continue;
-            posicion = mando.pointerPosition.ReadValue();
-            rotacion = apuntado;
+            var apuntado = mando.pointer.ReadValue();
+            const InputTrackingState necesaria = InputTrackingState.Position | InputTrackingState.Rotation;
+            if (!apuntado.isTracked || (apuntado.trackingState & necesaria) != necesaria) continue;
+            posicion = apuntado.position;
+            rotacion = apuntado.rotation;
             break;
         }
         return new Ray(origenXR.TransformPoint(posicion), origenXR.rotation * rotacion * Vector3.forward);
@@ -273,13 +295,14 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
             case 0:
             case 9: return objeto.name == "Panel_alerta_contaminacion";
             case 1: return EsContaminado(objeto) && !objeto.name.Contains("Identificado");
-            case 2: return enMano ? objeto == carrito.gameObject : EsContaminado(objeto) && !retiradosUnicos.Contains(objeto);
-            case 3: return enMano ? objeto == contenedor.gameObject : retiradosUnicos.Contains(objeto);
+            case 2: return objeto == contenedor.gameObject;
+            case 3: return enMano ? objeto == contenedor.gameObject : EsContaminado(objeto);
             case 4: return objeto == (enMano ? contenedor.gameObject : pano.gameObject);
             case 5: return objeto == bandeja.gameObject;
             case 6: return objeto.name == (enMano ? "Soporte_" + Modelos[ordenCorrecto] : NombreOrden(ordenCorrecto));
             case 7: return objeto == bandeja.gameObject || objeto == pano.gameObject || objeto == luzAlerta;
             case 8: return enMano ? objeto == bandeja.gameObject || objeto == pano.gameObject : objeto == etiqueta;
+            case 10: return objeto == botonContinuar;
             default: return false;
         }
     }
@@ -368,6 +391,14 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
         linea.endWidth = .003f;
         linea.material = amarillo;
         linea.enabled = false;
+        contorno = new GameObject("Contorno_interactivo").AddComponent<LineRenderer>();
+        contorno.transform.SetParent(transform);
+        contorno.positionCount = 4;
+        contorno.useWorldSpace = true;
+        contorno.loop = true;
+        contorno.widthMultiplier = .008f;
+        contorno.sharedMaterial = amarillo;
+        contorno.enabled = false;
         foreach (string nombre in new[] { "Mano_izquierda", "Mano_derecha" })
         {
             var mano = GameObject.Find(nombre);
@@ -396,10 +427,7 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
         marca.SetActive(false);
         Transform raiz = new GameObject("Elementos_control_contaminacion").transform;
         estacion = raiz;
-        var paciente = GameObject.Find("Modelo_paciente_integrado");
-        if (paciente) paciente.transform.position += new Vector3(1.45f, 0, 1.65f);
-        var camilla = GameObject.Find("Mesa_Instrumental");
-        if (camilla) camilla.transform.position += new Vector3(1.45f, 0, 1.65f);
+        PrepararCamilla();
         if (jugador) jugador.position = new Vector3(-.55f, 0, -2.35f);
         CrearCaja("Mesa_de_trabajo", raiz, new Vector3(-.55f, .8f, -.36f), new Vector3(2.05f, .12f, .95f), oscuro);
         foreach (float x in new[] { -1.47f, .37f })
@@ -412,21 +440,100 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
         panoLimpio.gameObject.SetActive(false);
         contenedor = CrearAccesorio("Contenedor", "Contenedor_instrumentos_usados", raiz, new Vector3(.86f, .525f, -.6f), new Vector3(.65f, 1.05f, .78f), cuerpoContenedor).transform;
         carrito = CrearAccesorio("Carrito", "Carrito_instrumental_auxiliar", raiz, new Vector3(-1.95f, .55f, -.6f), new Vector3(.67f, 1.1f, .78f), plastico).transform;
-        CrearTexto("CARRITO AUXILIAR", carrito.position + new Vector3(0, .15f, -.44f), .016f, Color.white, TextAnchor.MiddleCenter);
-        CrearTexto("INSTRUMENTOS\nUSADOS", contenedor.position + new Vector3(0, .18f, -.44f), .018f, Color.white, TextAnchor.MiddleCenter);
+        PrepararEstante();
+        Rotulo("INSTRUMENTOS LIMPIOS", carrito.position + new Vector3(0, .15f, -.395f));
+        Rotulo("INSTRUMENTOS USADOS", contenedor.position + new Vector3(0, .18f, -.395f));
 
         CrearInstrumento("Bisturi_contaminado", new Vector3(-1.13f, 1.03f, -.38f), new Vector3(.55f, .06f, .11f));
         CrearInstrumento("Tijeras_contaminadas", new Vector3(-.55f, 1.03f, -.38f), new Vector3(.5f, .06f, .16f));
         CrearInstrumento("Pinza_contaminada", new Vector3(.03f, 1.03f, -.38f), new Vector3(.58f, .06f, .1f));
 
-        var panel = CrearCaja("Panel_alerta_contaminacion", raiz, new Vector3(-.55f, 1.72f, .63f), new Vector3(2.12f, .68f, .1f), oscuro);
+        var panel = CrearCaja("Panel_alerta_contaminacion", raiz, new Vector3(-.67f, 1.75f, .68f), new Vector3(2.28f, .72f, .1f), oscuro);
         panelAlerta = panel.transform;
-        titulo = CrearTexto("NIVEL 3 · CONTROL DE CONTAMINACIÓN", panel.transform.position + new Vector3(0, .23f, -.08f), .020f, Color.white, TextAnchor.MiddleCenter);
+        CrearCaja("Pedestal_del_panel", raiz, new Vector3(-.67f, .70f, .73f),
+            new Vector3(.12f, 1.40f, .12f), acero[0]);
+        CrearTexto("NIVEL 3 · CONTROL DE CONTAMINACIÓN", panel.transform.position + new Vector3(0, .24f, -.08f), .020f, Color.white, TextAnchor.MiddleCenter);
         estado = CrearTexto("", panel.transform.position + new Vector3(0, .02f, -.08f), .024f, new Color(1f, .72f, .08f), TextAnchor.MiddleCenter);
-        ayuda = CrearTexto("Gatillo: revisar | Agarre lateral: mover\nPC: clic izquierdo / mantener clic derecho", panel.transform.position + new Vector3(0, -.25f, -.08f), .012f, Color.white, TextAnchor.MiddleCenter);
+        ayuda = CrearTexto("Gatillo: interactuar · Lateral: agarrar\nPC: clic izquierdo · Clic derecho: agarrar", panel.transform.position + new Vector3(0, -.25f, -.08f), .014f, Color.white, TextAnchor.MiddleCenter);
         luzAlerta = CrearCaja("Luz_alerta_contaminacion", raiz,
-            panel.transform.position + new Vector3(.96f, .23f, -.055f),
+            panel.transform.position + new Vector3(1.04f, .24f, -.055f),
             new Vector3(.08f, .035f, .012f), contaminado);
+        botonContinuar = CrearCaja("Boton_continuar_nivel_3", raiz,
+            panel.transform.position + new Vector3(0, -.22f, -.08f), new Vector3(.68f, .17f, .055f), verde);
+        var textoBoton = CrearTexto("CONTINUAR", botonContinuar.transform.position - Vector3.forward * .04f,
+            .014f, Color.white, TextAnchor.MiddleCenter);
+        textoBoton.transform.SetParent(botonContinuar.transform, true);
+        botonContinuar.SetActive(false);
+    }
+
+    void Rotulo(string texto, Vector3 posicion)
+    {
+        var placa = CrearCaja("Placa_" + texto, estacion, posicion, new Vector3(.60f, .10f, .014f), oscuro);
+        placa.GetComponent<Collider>().enabled = false;
+        CrearTexto(texto, posicion - Vector3.forward * .009f, .011f, Color.white, TextAnchor.MiddleCenter);
+    }
+
+    void PrepararEstante()
+    {
+        var estante = carrito.GetComponentsInChildren<MeshRenderer>()
+            .Where(malla => malla.name.StartsWith("Estante"))
+            .OrderByDescending(malla => malla.bounds.max.y).FirstOrDefault();
+        alturaEstante = estante ? estante.bounds.max.y : Tope(carrito);
+        // Deja apuntar a los instrumentos aunque el reborde del carrito sea más alto.
+        var caja = carrito.GetComponent<BoxCollider>();
+        float alto = carrito.InverseTransformPoint(new Vector3(carrito.position.x, alturaEstante, carrito.position.z)).y + .5f;
+        caja.size = new Vector3(1f, alto, 1f);
+        caja.center = new Vector3(0f, (alto - 1f) * .5f, 0f);
+    }
+
+    void PrepararCamilla()
+    {
+        var camilla = GameObject.Find("Camilla_del_nivel_3");
+        var paciente = GameObject.Find("Modelo_paciente_integrado");
+        if (!camilla || !paciente) return;
+
+        var colchon = camilla.GetComponentsInChildren<MeshRenderer>()
+            .FirstOrDefault(malla => malla.name == "Colchon_segmentado");
+        if (!colchon) return;
+        var mesaAnterior = GameObject.Find("Mesa_Instrumental");
+        if (mesaAnterior) mesaAnterior.SetActive(false);
+
+        // Centra el cuerpo sobre el colchón y lo apoya según la geometría visible.
+        camilla.transform.localScale *= .79f;
+        camilla.transform.position -= Vector3.up * LimitesVisibles(camilla).min.y;
+        float largoPaciente = LimitesVisibles(paciente).size.z;
+        if (largoPaciente > 0f)
+            paciente.transform.localScale *= Mathf.Min(1f, (colchon.bounds.size.z - .04f) / largoPaciente);
+        var giro = Quaternion.Euler(0f, -32f, 0f);
+        paciente.transform.rotation = giro * paciente.transform.rotation;
+        camilla.transform.rotation = giro * camilla.transform.rotation;
+        Bounds superficie = colchon.bounds;
+        Bounds cuerpo = LimitesVisibles(paciente);
+        paciente.transform.position += new Vector3(
+            superficie.center.x - cuerpo.center.x,
+            superficie.max.y - cuerpo.min.y - .006f,
+            superficie.center.z - cuerpo.center.z);
+
+        var limite = CrearCaja("Limite_camilla", estacion,
+            new Vector3(superficie.center.x, superficie.max.y * .5f, superficie.center.z),
+            new Vector3(1.18f, superficie.max.y, 1.9f), oscuro);
+        limite.transform.rotation = camilla.transform.rotation;
+        limite.GetComponent<Renderer>().enabled = false;
+    }
+
+    static Bounds LimitesVisibles(GameObject objeto)
+    {
+        var partes = objeto.GetComponentsInChildren<Renderer>();
+        var limites = new Bounds(objeto.transform.position, Vector3.zero);
+        bool primera = true;
+        foreach (var parte in partes)
+        {
+            if (!parte.enabled) continue;
+            if (primera) limites = parte.bounds;
+            else limites.Encapsulate(parte.bounds);
+            primera = false;
+        }
+        return limites;
     }
 
     void CrearInstrumento(string nombre, Vector3 posicion, Vector3 escala)
@@ -436,8 +543,7 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
         contaminados.Add(g);
         var marca = CrearCaja("Marcador_" + nombre, estacion,
             new Vector3(posicion.x, Tope(pano) + .003f, posicion.z - .16f),
-            new Vector3(.31f, .006f, .055f), contaminado);
-        marca.GetComponent<Collider>().enabled = false;
+            new Vector3(.31f, .006f, .085f), contaminado);
         marcadores.Add(marca);
     }
 
@@ -446,7 +552,18 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
         GameObject objetivo = LanzarRayo(rayo);
         if (fase == 0) { if (objetivo && (objetivo.name.Contains("Panel_alerta") || objetivo == luzAlerta)) Avanzar(); else Mensaje("Revisa primero el panel rojo de alerta"); return; }
         if (fase == 1) { if (EsContaminado(objetivo) && !objetivo.name.Contains("Identificado")) { objetivo.name += "_Identificado"; identificados++; ConfirmarMarca(objetivo); Mensaje("Contaminación identificada: " + identificados + "/3"); if (identificados == 3) Avanzar(); } else Mensaje("Selecciona un instrumento con marca roja"); return; }
-        if (fase == 2 || fase == 3 || fase == 4 || fase == 6 || fase == 8)
+        if (fase == 2)
+        {
+            if (objetivo == contenedor.gameObject) Avanzar();
+            else Mensaje("Apunta al contenedor naranja");
+            return;
+        }
+        if (fase == 10)
+        {
+            if (objetivo == botonContinuar) IrSiguienteNivel();
+            return;
+        }
+        if (EsFaseDeAgarre())
         {
             Mensaje("Mantén el agarre lateral o el clic derecho");
             return;
@@ -479,24 +596,53 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
         giroAnterior = girando;
     }
 
-    void LimpiarBandeja(Ray ray, bool pulsado)
+    void PrepararZonasLimpieza()
     {
-        if (!pulsado || !bandeja.GetComponent<Collider>().Raycast(ray, out RaycastHit golpe, 8f))
+        Bounds superficie = bandeja.GetComponent<Collider>().bounds;
+        for (int i = 0; i < zonasLimpieza.Length; i++)
         {
-            puntoLimpieza = null;
-            return;
+            var posicion = new Vector3(
+                Mathf.Lerp(superficie.min.x, superficie.max.x, (i + .5f) / zonasLimpieza.Length),
+                superficie.max.y + .002f, superficie.center.z);
+            var zona = CrearCaja("Zona_limpieza_" + (i + 1), estacion, posicion,
+                new Vector3(.48f, .004f, .42f), panoUsado);
+            zona.GetComponent<Collider>().enabled = false;
+            zonasLimpieza[i] = zona.transform;
         }
-        if (puntoLimpieza.HasValue)
-            recorridoLimpieza += Mathf.Min(.12f, Vector3.Distance(puntoLimpieza.Value, golpe.point));
-        puntoLimpieza = golpe.point;
-        estado.text = "FASE 6/10 · LIMPIEZA\n" + Mathf.Clamp((int)(recorridoLimpieza * 100f), 0, 100) + "%";
-        if (recorridoLimpieza < 1f) return;
+        MostrarLimpieza(0);
+    }
 
+    void LimpiarBandeja(Ray ray, bool pulsado, float segundos)
+    {
+        var superficie = bandeja.GetComponent<Collider>();
+        if (!pulsado || !superficie.Raycast(ray, out RaycastHit golpe, 8f) || golpe.normal.y < .7f) return;
+
+        var limites = superficie.bounds;
+        float fraccion = Mathf.InverseLerp(limites.min.x, limites.max.x, golpe.point.x);
+        int zona = Mathf.Min(limpieza.Length - 1, (int)(fraccion * limpieza.Length));
+        if (limpieza[zona] >= SegundosPorZona) return;
+        limpieza[zona] = Mathf.Min(SegundosPorZona, limpieza[zona] + segundos);
+        var mancha = zonasLimpieza[zona];
+        float restante = 1f - limpieza[zona] / SegundosPorZona;
+        mancha.localScale = new Vector3(.10f + .38f * restante, .004f, .055f + .365f * restante);
+        if (restante <= 0f) mancha.GetComponent<Renderer>().sharedMaterial = verde;
+
+        int completas = limpieza.Count(tiempo => tiempo >= SegundosPorZona);
+        MostrarLimpieza(completas);
+        if (completas < limpieza.Length) return;
+
+        foreach (var marca in zonasLimpieza) marca.gameObject.SetActive(false);
         pano = panoLimpio;
         pano.gameObject.SetActive(true);
         bandejaLimpia = true;
         CrearInstrumentosLimpios();
         Avanzar();
+    }
+
+    void MostrarLimpieza(int completas)
+    {
+        int porcentaje = Mathf.RoundToInt(limpieza.Sum() * 100f / (limpieza.Length * SegundosPorZona));
+        estado.text = $"FASE 6/10 · LIMPIEZA\nMantén el gatillo · {completas}/{limpieza.Length} · {porcentaje}%";
     }
 
     void Agarrar(Ray ray)
@@ -528,8 +674,7 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
     }
 
     bool SePuedeAgarrar(GameObject objeto) => objeto && (
-        fase == 2 && EsContaminado(objeto) && !retiradosUnicos.Contains(objeto)
-        || fase == 3 && retiradosUnicos.Contains(objeto)
+        fase == 3 && EsContaminado(objeto)
         || fase == 4 && objeto == pano.gameObject
         || fase == 6 && objeto.name == NombreOrden(ordenCorrecto)
         || fase == 8 && objeto == etiqueta);
@@ -543,28 +688,49 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
         return zona.Contains(enMano.transform.position);
     }
 
+    Transform DestinoDeColocacion()
+    {
+        switch (fase)
+        {
+            case 3:
+            case 4: return contenedor;
+            case 6: return estacion.Find("Soporte_" + Modelos[ordenCorrecto]);
+            case 8: return pano;
+            default: return null;
+        }
+    }
+
+    void DibujarContorno(Transform destino, bool listo)
+    {
+        contorno.enabled = destino != null;
+        if (!destino) return;
+        var caja = destino.GetComponent<Collider>().bounds;
+        caja.Expand(.026f);
+        var min = caja.min;
+        var max = caja.max;
+        var color = listo ? verde : amarillo;
+        contorno.sharedMaterial = color;
+        bool vertical = destino == panelAlerta || destino == botonContinuar.transform;
+        float y = vertical ? min.y : max.y;
+        float z = vertical ? min.z : max.z;
+        contorno.SetPosition(0, new Vector3(min.x, y, min.z));
+        contorno.SetPosition(1, new Vector3(max.x, y, min.z));
+        contorno.SetPosition(2, new Vector3(max.x, max.y, z));
+        contorno.SetPosition(3, new Vector3(min.x, max.y, z));
+    }
+
     void Soltar(Ray ray, bool vr)
     {
         var objeto = enMano;
         bool colocado = false;
         switch (fase)
         {
-            case 2:
-                if (Sobre(ray, carrito, vr))
-                {
-                    objeto.transform.rotation = rotacionAgarre;
-                    Apoyar(objeto, carrito.position + new Vector3(0, 0, -.24f + retirados * .24f), Tope(carrito));
-                    retiradosUnicos.Add(objeto);
-                    marcadores[contaminados.IndexOf(objeto)].SetActive(false);
-                    colocado = true;
-                    if (++retirados == 3) Avanzar();
-                }
-                break;
             case 3:
                 if (Sobre(ray, contenedor, vr))
                 {
                     objeto.SetActive(false);
                     colocado = true;
+                    marcadores[contaminados.IndexOf(objeto)].SetActive(false);
                     if (++separados == 3) Avanzar();
                 }
                 break;
@@ -600,7 +766,8 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
         if (!colocado)
         {
             objeto.transform.position = origenAgarre;
-            Mensaje("Suelta sobre el destino indicado");
+            Mensaje(fase == 3 || fase == 4 ? "Suelta sobre el contenedor"
+                : fase == 6 ? "Suelta sobre el soporte marcado" : "Suelta sobre la bandeja");
         }
         objeto.transform.rotation = rotacionAgarre;
         objeto.GetComponent<Collider>().enabled = true;
@@ -610,7 +777,14 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
     GameObject LanzarRayo(Ray rayo)
     {
         return Physics.Raycast(rayo, out RaycastHit golpe, 8f, Physics.DefaultRaycastLayers,
-            QueryTriggerInteraction.Ignore) ? golpe.collider.gameObject : null;
+            QueryTriggerInteraction.Ignore) ? ObjetoDeMarca(golpe.collider.gameObject) : null;
+    }
+
+    GameObject ObjetoDeMarca(GameObject objeto)
+    {
+        if (fase != 1 && fase != 3) return objeto;
+        int indice = marcadores.IndexOf(objeto);
+        return indice >= 0 ? contaminados[indice] : objeto;
     }
 
     GameObject CrearModelo(string nombre, int indice, Vector3 posicion, Vector3 escala, Material material)
@@ -666,12 +840,14 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
             CrearAccesorio(ModelosSoportes[i], "Soporte_" + Modelos[i], estacion, soporte, new Vector3(.5f, .03f, .27f), coloresSoportes[i]);
             CrearTexto((i + 1) + ". " + new[] { "Bisturí", "Tijeras", "Pinza" }[i],
                 Puesto(i) + new Vector3(0, -.1f, -.23f), .012f, Color.white, TextAnchor.MiddleCenter);
-            var posicion = Puesto(i) + Vector3.forward * .28f;
+            var posicion = carrito.position + new Vector3(0, 0, -.24f + .24f * i);
             var instrumento = CrearModelo(NombreOrden(i), i, posicion, new Vector3(.44f, .08f, .15f), acero[i]);
-            Apoyar(instrumento, posicion, Tope(pano));
+            Apoyar(instrumento, posicion, alturaEstante);
         }
+        var posicionEtiqueta = new Vector3(carrito.position.x, alturaEstante + .01f, carrito.position.z - .2f);
         etiqueta = CrearAccesorio("Etiqueta", "Etiquetas_correspondientes", estacion,
-            carrito.position + new Vector3(0, .56f, -.2f), new Vector3(.38f, .02f, .28f), papel);
+            posicionEtiqueta, new Vector3(.38f, .02f, .28f), papel);
+        etiqueta.SetActive(false);
     }
 
     string NombreOrden(int i) { return i == 0 ? "Bisturi_limpio" : i == 1 ? "Tijeras_limpias" : "Pinza_limpia"; }
@@ -693,11 +869,27 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
             PintarAccesorio(pano, "Pano", panoUsado);
             ActualizarMarcaObjetivo();
         }
-        MostrarFase();
+        if (fase == 8) etiqueta.SetActive(true);
+        if (fase == 5) PrepararZonasLimpieza();
+        else MostrarFase();
     }
-    void MostrarFase() { if (estado) estado.text = "FASE " + (fase + 1) + "/10\n" + Fases[fase]; }
+    void MostrarFase()
+    {
+        if (!estado || fase >= Fases.Length) return;
+        if (fase == 5) MostrarLimpieza(limpieza.Count(tiempo => tiempo >= SegundosPorZona));
+        else estado.text = "FASE " + (fase + 1) + "/10\n" + Fases[fase];
+    }
     void Mensaje(string texto) { if (estado) estado.text = texto; mensajeHasta = Time.time + 1.4f; }
-    void Completar() { fase = 10; mensajeHasta = 0; if (estado) { estado.text = "CAMPO QUIRÚRGICO SEGURO\nNivel 3 completado"; estado.color = verde.color; } if (luzAlerta) luzAlerta.GetComponent<Renderer>().material = verde; Invoke("IrSiguienteNivel", 2f); }
+    void Completar()
+    {
+        fase = 10;
+        mensajeHasta = 0;
+        estado.text = "CAMPO SEGURO\n10/10 fases completadas";
+        estado.color = verde.color;
+        ayuda.gameObject.SetActive(false);
+        luzAlerta.GetComponent<Renderer>().sharedMaterial = verde;
+        botonContinuar.SetActive(true);
+    }
     void IrSiguienteNivel() { SceneManager.LoadScene("Nivel_4_Recuperacion"); }
 
     GameObject CrearAccesorio(string recurso, string nombre, Transform padre, Vector3 posicion, Vector3 escala, Material material)
