@@ -22,6 +22,7 @@ Simulación de cirugía y atención médica en realidad virtual para Meta Quest.
 - `Assets/NivelVR/Escenas/Nivel_1_Quirofano.unity`
 - `Assets/NivelVR/Escenas/Nivel_2_Urgencias.unity`
 - `Assets/NivelVR/Escenas/Nivel_3_Preparacion.unity` — control de contaminación del quirófano (10 fases)
+- `Assets/NivelVR/Escenas/Nivel_4_Recuperacion.unity` — recuperación/UCI (10 fases)
 
 ## Controles del Nivel 3
 
@@ -34,5 +35,15 @@ Simulación de cirugía y atención médica en realidad virtual para Meta Quest.
 - `R` reinicia el nivel.
 
 En Play, el menú **Medicos VR → Probar Nivel 3 completo** reproduce el recorrido con rayos de prueba y registra en la consola si llega al Nivel 4.
+
+## Controles del Nivel 4
+
+- El botón **Continuar** del Nivel 3 abre Recuperación. Para probar directamente, abre `Nivel_4_Recuperacion.unity` y pulsa **Play**.
+- Meta Quest: apunta con el mando derecho y pulsa el gatillo para revisar o confirmar. En los traslados, mantén el agarre lateral y suelta sobre el destino marcado. También puedes pulsar el gatillo para tomar y volver a pulsarlo para colocar.
+- PC/Editor: clic izquierdo para revisar o confirmar. Mantén el clic derecho para mover y suelta sobre el destino, o usa dos clics izquierdos. Usa `WASD` para caminar, las flechas izquierda/derecha para girar y `R` para reiniciar.
+- Tras las diez fases, el informe muestra los objetivos completados y los intentos a corregir. **Continuar** abre el Nivel 5.
+- En Play, **Medicos VR → Probar Nivel 4 completo** recorre las fases con rayos físicos y comprueba el informe.
+
+El archivo editable `Tools/Modelos_Recuperacion.blend` contiene una colección y un pivote por pieza. Los FBX de `Assets/Resources/Nivel4` se regeneran con `blender -b --python Tools/generar_modelos_nivel4.py`.
 
 El APK y las carpetas generadas por Unity no se guardan en Git.
