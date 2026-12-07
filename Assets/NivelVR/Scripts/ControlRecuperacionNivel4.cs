@@ -38,27 +38,6 @@ public sealed partial class ControlRecuperacionNivel4 : MonoBehaviour
     Transform tomado;
     string resultado = "";
 
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
-    static void Registrar()
-    {
-        SceneManager.sceneLoaded -= Instalar;
-        SceneManager.sceneLoaded += Instalar;
-    }
-
-    static void Instalar(Scene escena, LoadSceneMode modo)
-    {
-        if (escena.name != Escena) return;
-        foreach (var raiz in escena.GetRootGameObjects())
-        {
-            var anterior = raiz.GetComponent<ControlNivelVR>();
-            if (!anterior) continue;
-            anterior.enabled = false;
-            if (!raiz.GetComponent<ControlRecuperacionNivel4>())
-                raiz.AddComponent<ControlRecuperacionNivel4>();
-            break;
-        }
-    }
-
     void Start()
     {
         baseNivel = GetComponent<ControlNivelVR>();
@@ -274,10 +253,10 @@ public sealed partial class ControlRecuperacionNivel4 : MonoBehaviour
                 resultado = "SIMULACIÓN · FC 112 · SpO₂ 89 %";
                 lectura.text = "FC 112\nSpO₂ 89 %";
                 break;
-            case 2: cabecera.localRotation = Quaternion.Euler(-27f, 0, 0); break;
-            case 3: DibujarCable(colocaciones[3].position, new Vector3(-.96f, .73f, -.15f), blanco); break;
+            case 2: cabecera.localRotation = Quaternion.Euler(giroCabecera, 0, 0); break;
+            case 3: DibujarCable(colocaciones[3].position, salidaOxigeno, blanco); break;
             case 4: resultado = "OXÍGENO · Flujo simulado confirmado"; break;
-            case 5: DibujarCable(colocaciones[5].position, new Vector3(-1.04f, 1.03f, .72f), verde); break;
+            case 5: DibujarCable(colocaciones[5].position, salidaMonitor, verde); break;
             case 6: DibujarCable(colocaciones[6].position + Vector3.down * .22f, colocaciones[7].position, cian); break;
             case 7: resultado = "Medicación simulada registrada"; break;
             case 8:
@@ -298,11 +277,20 @@ public sealed partial class ControlRecuperacionNivel4 : MonoBehaviour
     {
         if (fase == Fases.Length)
         {
-            texto.text = $"EVALUACIÓN FINAL\n10/10 fases completadas · Paciente estable\nIntentos a corregir: {errores}\nPulsa CONTINUAR para ir al nivel 5";
+            MostrarTextoPanel($"EVALUACIÓN FINAL\n10/10 fases completadas · Paciente estable\nIntentos a corregir: {errores}\nPulsa CONTINUAR para ir al nivel 5");
             return;
         }
-        texto.text = $"NIVEL 4 · RECUPERACIÓN / UCI\nFASE {fase + 1}/10 · {Fases[fase]}\n" +
+        MostrarTextoPanel($"NIVEL 4 · RECUPERACIÓN / UCI\nFASE {fase + 1}/10 · {Fases[fase]}\n" +
             (mensaje.Length > 0 ? mensaje : tomado ? "Apunta al destino marcado y suelta." :
-             EsTraslado() ? "Toma el objeto marcado con el agarre o el gatillo." : resultado);
+             EsTraslado() ? "Toma el objeto marcado con el agarre o el gatillo." : resultado));
+    }
+
+    void MostrarTextoPanel(string contenido)
+    {
+        texto.characterSize = .015f;
+        texto.text = contenido;
+        var tamano = texto.GetComponent<Renderer>().bounds.size;
+        texto.characterSize *= Mathf.Min(1f, 3.45f / Mathf.Max(.01f, tamano.x),
+            .68f / Mathf.Max(.01f, tamano.y));
     }
 }

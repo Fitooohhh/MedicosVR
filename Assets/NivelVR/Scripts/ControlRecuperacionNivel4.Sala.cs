@@ -9,6 +9,8 @@ public sealed partial class ControlRecuperacionNivel4
     readonly Dictionary<string, Material> materiales = new Dictionary<string, Material>();
     Collider continuar, medicamentoAmbar;
     Transform cabecera, sala, selector;
+    Vector3 salidaOxigeno, salidaMonitor;
+    float giroCabecera;
     GameObject alarma, indicador;
     TextMesh texto, marca, lectura;
     Material oscuro, verde, cian, blanco;
@@ -27,7 +29,9 @@ public sealed partial class ControlRecuperacionNivel4
         }
         foreach (GameObject raiz in gameObject.scene.GetRootGameObjects())
         {
-            if (raiz != escenario.gameObject && raiz != gameObject && raiz != rayo.gameObject)
+            if (raiz != escenario.gameObject && raiz != gameObject && raiz != rayo.gameObject &&
+                raiz.transform != mesaCompartida && raiz.transform != pacienteCompartido &&
+                raiz.transform != monitorCompartido && raiz.transform != tanqueCompartido)
                 raiz.SetActive(false);
         }
         sala = Punto("Sala_de_recuperacion", escenario, Vector3.zero);
@@ -35,80 +39,75 @@ public sealed partial class ControlRecuperacionNivel4
         verde = MaterialDe("Verde clinico", new Color(.10f, .66f, .52f));
         cian = MaterialDe("Azul clinico", new Color(.12f, .48f, .70f));
         blanco = MaterialDe("Marfil", new Color(.83f, .89f, .89f));
-        MaterialDe("Acero", new Color(.38f, .52f, .58f));
-        MaterialDe("Goma", new Color(.025f, .037f, .044f));
-        MaterialDe("Piel", new Color(.67f, .37f, .26f));
-        MaterialDe("Ambar", new Color(.91f, .43f, .10f));
-        MaterialDe("Coral", new Color(.90f, .16f, .18f));
-
-        var cama = Modelo("Camilla_Base", sala, new Vector3(0, 0, .45f));
-        // Los FBX de cabecera y piernas comparten el eje longitudinal y la bisagra.
-        var prueba = Modelo("Camilla_Cabecera", cama, new Vector3(0, .78f, .12f));
-        bool invertido = prueba.InverseTransformPoint(prueba.GetComponentInChildren<Renderer>().bounds.center).z < 0;
-        if (invertido) cama.localRotation = Quaternion.Euler(0, 180, 0);
-        cabecera = Punto("Bisagra", sala, new Vector3(0, .78f, .57f));
-        prueba.SetParent(cabecera, false);
-        prueba.localPosition = Vector3.zero;
-        prueba.localRotation = Orientacion(invertido);
-        Modelo("Paciente_Torso", cabecera, Vector3.zero, invertido);
-        Modelo("Paciente_Piernas", sala, cabecera.position, invertido);
-        Caja("Colision_camilla", sala, new Vector3(0, .36f, .45f),
-            new Vector3(.73f, .72f, 1.98f), null);
-
-        Modelo("Carro_Auxiliar", sala, new Vector3(-1.06f, 0, .72f));
-        Modelo("Monitor", sala, new Vector3(-1.06f, .86f, .72f), invertido);
-        lectura = Etiqueta("ALERTA", sala, new Vector3(-1.06f, 1.08f, .617f), .034f);
+        AlinearModelos();
+        foreach (var modelo in new[] { mesaCompartida, pacienteCompartido, monitorCompartido, tanqueCompartido })
+        {
+            modelo.SetParent(sala, true);
+            foreach (var collider in modelo.GetComponentsInChildren<Collider>()) collider.enabled = false;
+        }
+        PrepararCamillaCompartida();
+        var pantalla = Pieza(monitorCompartido, "Pantalla_de_signos_vitales").bounds;
+        salidaMonitor = pantalla.center;
+        var frentePantalla = new Vector3(pantalla.center.x, pantalla.center.y,
+            Limites(monitorCompartido).min.z - .015f);
+        lectura = Etiqueta("ALERTA", sala, frentePantalla - Vector3.up * pantalla.extents.y * .56f, .032f);
         lectura.color = new Color(.42f, 1f, .74f);
-        alarma = Modelo("Alarma", sala, new Vector3(-1.06f, 1.28f, .72f), invertido).gameObject;
-        Etiqueta("ALARMA", alarma.transform, new Vector3(0, .084f, -.075f), .023f);
-        Caja("Pulsioximetro", sala, new Vector3(-.88f, .885f, .45f),
-            new Vector3(.084f, .043f, .062f), cian).GetComponent<Collider>().enabled = false;
-        Caja("Mando_de_cabecera", sala, new Vector3(.37f, .76f, .45f),
-            new Vector3(.095f, .12f, .10f), verde).GetComponent<Collider>().enabled = false;
-
-        Modelo("Carro_Auxiliar", sala, new Vector3(1.05f, 0, .15f));
-        Modelo("Bandeja", sala, new Vector3(1.05f, .857f, .02f));
-        Modelo("Tanque", sala, new Vector3(-.96f, 0, -.15f), invertido);
-        selector = Caja("Selector_de_flujo", sala, new Vector3(-.96f, .73f, -.24f),
-            new Vector3(.018f, .07f, .022f), verde).transform;
-        selector.GetComponent<Collider>().enabled = false;
-        Modelo("Soporte_Suero", sala, new Vector3(1.53f, 0, .68f));
-        var mascara = Modelo("Mascarilla", sala, new Vector3(.86f, .875f, .31f));
-        var electrodos = Modelo("Electrodos", sala, new Vector3(-1.14f, .87f, .48f), invertido);
-        var bolsa = Modelo("Bolsa_Suero", sala, new Vector3(1.19f, 1.35f, .45f), invertido);
-        var azul = Modelo("Medicamento_Azul", sala, new Vector3(.95f, .878f, 0));
-        var ambar = Modelo("Medicamento_Ambar", sala, new Vector3(1.13f, .878f, 0));
-        medicamentoAmbar = Area(ambar, Vector3.up * .053f, new Vector3(.085f, .113f, .065f));
+        alarma = Prop(alarmaCompartida, "Alarma", frentePantalla + Vector3.up * (pantalla.extents.y + .075f),
+            new Vector3(.16f, .09f, .07f), Vector3.zero).gameObject;
+        Prop(carritoCompartido, "Carro_izquierdo", new Vector3(-.92f, .425f, .54f),
+            new Vector3(.56f, .85f, .42f), Vector3.zero);
+        Prop(pulsioximetroCompartido, "Pulsioximetro", new Vector3(-.83f, .885f, .40f),
+            new Vector3(.084f, .043f, .062f), Vector3.zero);
+        Prop(carritoCompartido, "Carro_derecho", new Vector3(1.05f, .425f, .15f),
+            new Vector3(.61f, .85f, .46f), Vector3.zero);
+        Prop(bandejaCompartida, "Bandeja", new Vector3(1.05f, .869f, .02f),
+            new Vector3(.36f, .04f, .26f), Vector3.zero);
+        var regulador = Pieza(tanqueCompartido, "Regulador").bounds;
+        salidaOxigeno = regulador.center;
+        selector = Pieza(tanqueCompartido, "Aguja_manometro").transform;
+        Prop(soporteCompartido, "Soporte_Suero", new Vector3(1.53f, .925f, .68f),
+            new Vector3(.55f, 1.85f, .55f), Vector3.zero);
+        var mascara = Prop(mascaraCompartida, "Mascarilla", new Vector3(.86f, .875f, .31f),
+            new Vector3(.125f, .06f, .11f), Vector3.up * .026f);
+        var electrodos = Prop(electrodosCompartidos, "Electrodos", new Vector3(-1.04f, .87f, .48f),
+            new Vector3(.17f, .035f, .16f), Vector3.up * .018f);
+        var bolsa = Prop(bolsaCompartida, "Bolsa_Suero", new Vector3(1.23f, 1.09f, .27f),
+            new Vector3(.15f, .24f, .055f), Vector3.down * .12f);
+        var azul = Prop(vialCompartido, "Medicamento_Azul", new Vector3(.95f, .89f, 0),
+            new Vector3(.053f, .105f, .053f), Vector3.up * .053f);
+        var ambar = Prop(jeringaCompartida, "Medicamento_Alternativo", new Vector3(1.13f, .89f, 0),
+            new Vector3(.045f, .028f, .125f), Vector3.up * .018f, true);
+        Etiqueta("VIAL AZUL", sala, new Vector3(.95f, .94f, -.14f), .035f);
+        medicamentoAmbar = Area(ambar, Vector3.up * .018f, new Vector3(.085f, .07f, .14f));
 
         fuentes[3] = Area(mascara, Vector3.up * .023f, new Vector3(.17f, .09f, .14f));
         fuentes[5] = Area(electrodos, Vector3.up * .02f, new Vector3(.22f, .10f, .28f));
         fuentes[6] = Area(bolsa, Vector3.down * .13f, new Vector3(.18f, .26f, .10f));
         fuentes[7] = Area(azul, Vector3.up * .05f, new Vector3(.080f, .13f, .079f));
-        colocaciones[3] = Punto("Ajuste_mascarilla", cabecera, new Vector3(0, .335f, .578f));
-        colocaciones[5] = Punto("Ajuste_electrodos", cabecera, new Vector3(0, .26f, .26f));
         colocaciones[6] = Punto("Gancho_del_suero", sala, new Vector3(1.35f, 1.83f, .68f));
+        Caja("Brazo_del_soporte", sala, new Vector3(1.44f, 1.832f, .68f),
+            new Vector3(.20f, .019f, .019f), MaterialDe("Acero_soporte", new Color(.48f, .57f, .62f)))
+            .GetComponent<Collider>().enabled = false;
         colocaciones[7] = Punto("Puerto_de_practica", sala, new Vector3(.48f, .92f, .35f));
         Caja("Puerto_IV", sala, colocaciones[7].position - Vector3.up * .025f,
             new Vector3(.09f, .05f, .08f), cian).GetComponent<Collider>().enabled = false;
 
-        destinos[0] = Objetivo("Alarma_del_monitor", sala, new Vector3(-1.06f, 1.22f, .627f),
-            new Vector3(.46f, .31f, .15f));
-        destinos[1] = Objetivo("Signos_vitales", sala, new Vector3(-.88f, .897f, .45f),
+        destinos[0] = Objetivo("Alarma_del_monitor", sala, frentePantalla + Vector3.up * .05f,
+            new Vector3(pantalla.size.x, pantalla.size.y + .18f, .15f));
+        destinos[1] = Objetivo("Signos_vitales", sala, new Vector3(-.83f, .897f, .40f),
             new Vector3(.14f, .092f, .12f));
-        destinos[2] = Objetivo("Control_de_camilla", sala, new Vector3(.39f, .76f, .45f),
-            new Vector3(.14f, .17f, .16f));
         destinos[3] = Area(colocaciones[3], Vector3.zero, new Vector3(.20f, .16f, .16f));
-        destinos[4] = Objetivo("Flujo_simulado", sala, new Vector3(-.96f, .73f, -.20f),
+        destinos[4] = Objetivo("Flujo_simulado", sala, regulador.center,
             new Vector3(.20f, .17f, .17f));
         destinos[5] = Area(colocaciones[5], Vector3.zero, new Vector3(.24f, .14f, .20f));
         destinos[6] = Area(colocaciones[6], Vector3.zero, new Vector3(.23f, .18f, .19f));
         destinos[7] = Area(colocaciones[7], Vector3.up * .02f, new Vector3(.16f, .14f, .14f));
-        destinos[8] = Objetivo("Confirmar_estabilidad", sala, new Vector3(-1.06f, 1.08f, .63f),
-            new Vector3(.43f, .30f, .19f));
+        destinos[8] = Objetivo("Confirmar_estabilidad", sala, frentePantalla,
+            new Vector3(pantalla.size.x, pantalla.size.y, .19f));
 
         Caja("Panel_de_recuperacion", sala, new Vector3(0, 2.10f, 2.19f),
             new Vector3(3.68f, .85f, .075f), oscuro);
-        texto = Etiqueta("", sala, new Vector3(0, 2.14f, 2.142f), .064f);
+        texto = Etiqueta("", sala, new Vector3(0, 2.14f, 2.142f), .097f);
         destinos[9] = BotonSala("VER EVALUACIÓN", new Vector3(0, 1.51f, 2.12f));
         continuar = BotonSala("CONTINUAR", new Vector3(0, 1.51f, 2.12f));
         continuar.gameObject.SetActive(false);
@@ -169,25 +168,6 @@ public sealed partial class ControlRecuperacionNivel4
     void OnDestroy()
     {
         foreach (var material in materiales.Values) Destroy(material);
-    }
-
-    static Quaternion Orientacion(bool invertir) => Quaternion.Euler(0, invertir ? 180f : 0f, 0);
-
-    Transform Modelo(string nombre, Transform padre, Vector3 posicion, bool invertir = false)
-    {
-        var asset = Resources.Load<GameObject>("Nivel4/" + nombre);
-        var instancia = Instantiate(asset, padre).transform;
-        instancia.name = nombre;
-        instancia.localPosition = posicion;
-        instancia.localRotation = Orientacion(invertir);
-        foreach (var renderer in instancia.GetComponentsInChildren<Renderer>())
-        {
-            var slots = renderer.sharedMaterials;
-            for (int i = 0; i < slots.Length; i++)
-                slots[i] = slots[i] && materiales.TryGetValue(slots[i].name, out Material material) ? material : blanco;
-            renderer.sharedMaterials = slots;
-        }
-        return instancia;
     }
 
     static Transform Punto(string nombre, Transform padre, Vector3 posicion)

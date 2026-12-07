@@ -44,6 +44,6 @@ En Play, el menú **Medicos VR → Probar Nivel 3 completo** reproduce el recorr
 - Tras las diez fases, el informe muestra los objetivos completados y los intentos a corregir. **Continuar** abre el Nivel 5.
 - En Play, **Medicos VR → Probar Nivel 4 completo** recorre las fases con rayos físicos y comprueba el informe.
 
-El archivo editable `Tools/Modelos_Recuperacion.blend` contiene una colección y un pivote por pieza. Los FBX de `Assets/Resources/Nivel4` se regeneran con `blender -b --python Tools/generar_modelos_nivel4.py`.
+Recuperación reutiliza la mesa quirúrgica, el paciente, el monitor y el tanque de los niveles anteriores. Los accesorios se vinculan a los modelos compartidos de `Assets/Modelos_Companero` y `Assets/Resources/Nivel3`.
 
 El APK y las carpetas generadas por Unity no se guardan en Git.

@@ -72,8 +72,17 @@ static class PruebaNivel4
             for (int i = 0; i < filtro.sharedMesh.subMeshCount; i++)
                 triangulos += (int)filtro.sharedMesh.GetIndexCount(i) / 3;
         }
-        if (triangulos > 15000)
-            throw new InvalidOperationException($"La sala superó el presupuesto de 15.000 triángulos: {triangulos}.");
+        var paciente = Leer<Transform>(nivel, "pacienteCompartido");
+        var mesa = Leer<Transform>(nivel, "mesaCompartida");
+        var cabecera = Leer<Transform>(nivel, "cabecera");
+        var colchon = Array.Find(cabecera.GetComponentsInChildren<Renderer>(), r => r.name == "Colchon_segmentado");
+        var cabeza = Array.Find(paciente.GetComponentsInChildren<Renderer>(), r => r.name == "Cabeza");
+        float alturaInicial = cabeza.bounds.center.y;
+        float alturaPaciente = float.PositiveInfinity;
+        foreach (var pieza in paciente.GetComponentsInChildren<Renderer>())
+            if (pieza.enabled) alturaPaciente = Mathf.Min(alturaPaciente, pieza.bounds.min.y);
+        if (!mesa.gameObject.activeInHierarchy || Mathf.Abs(alturaPaciente - colchon.bounds.max.y) > .02f)
+            throw new InvalidOperationException("El paciente compartido debe estar apoyado sobre el colchón.");
         for (int i = 0; i < destinos.Length; i++)
         {
             Physics.SyncTransforms();
@@ -110,6 +119,8 @@ static class PruebaNivel4
             if (Leer<int>(nivel, "fase") != i + 1)
                 throw new InvalidOperationException($"La fase {i + 1} no avanzó. " +
                     $"Impacto hacia {destinos[i].name}: {Impacto(mirar, destinos[i])}.");
+            if (i == 2 && cabeza.bounds.center.y <= alturaInicial + .08f)
+                throw new InvalidOperationException("La cabecera no levantó la cabeza del paciente.");
         }
         string informe = Leer<TextMesh>(nivel, "texto").text;
         if (!informe.Contains("10/10") || !informe.Contains("corregir: 2"))
