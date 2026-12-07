@@ -59,6 +59,7 @@ public class NivelCirugiaVR : MonoBehaviour
         CrearVisualDeCorte();
         CrearMarcadorDeObjetivo();
         ConfigurarRayoDeInteraccion();
+        OcultarVisualIncisionFlotante();
         if(!FindObjectOfType<EstiloVisualQuest>())gameObject.AddComponent<EstiloVisualQuest>();
         ConfigurarPanelDeFases();
         if(pechoPaciente) escalaPecho=pechoPaciente.localScale;
@@ -101,10 +102,10 @@ public class NivelCirugiaVR : MonoBehaviour
             if(jugador.localScale.x<1.05f)jugador.localScale*=1.08f;
             controladorJugador=jugador.GetComponent<CharacterController>();
             if(!controladorJugador)controladorJugador=jugador.gameObject.AddComponent<CharacterController>();
-            controladorJugador.radius=.28f;
+            controladorJugador.radius=.16f;
             controladorJugador.height=1.75f;
             controladorJugador.center=new Vector3(0,.875f,0);
-            controladorJugador.skinWidth=.035f;
+            controladorJugador.skinWidth=.11f;
             controladorJugador.stepOffset=.18f;
             controladorJugador.slopeLimit=45f;
         }
@@ -206,11 +207,66 @@ public class NivelCirugiaVR : MonoBehaviour
         // Los órganos empiezan ocultos y quietos. NodoFisicoVR los libera al agarrarlos.
         FijarEnMesa(higado);FijarEnMesa(estomago);FijarEnMesa(intestino);FijarEnMesa(coagulo);
         AlinearCoaguloYBandeja();
+        AlinearPinzasEnMesa();
         AlinearGuiasConPaciente();
+        AlinearCoaguloYBandeja();
         PrepararMano(manoIzquierda);PrepararMano(manoDerecha);
+        OcultarGeometriaDeMandos();
+    }
+
+    // Conserva los transforms para el rayo y el agarre, pero oculta los
+    // modelos de los mandos: el jugador verá únicamente el rayo azul.
+    void OcultarGeometriaDeMandos()
+    {
+        foreach(var mano in new[]{manoIzquierda,manoDerecha})
+            if(mano)foreach(var render in mano.GetComponentsInChildren<Renderer>(true))render.enabled=false;
+    }
+
+    // El modelo importado de la zona de incisión conserva una copia antigua
+    // que aparece flotando al comenzar. La incisión se representa con la guía
+    // roja generada por el nivel, así que ocultamos solo esa malla sobrante.
+    void OcultarVisualIncisionFlotante()
+    {
+        var todos=FindObjectsOfType<Transform>(true);
+        foreach(var objeto in todos)
+            if(objeto.name.IndexOf("Modelo_nuevo_Zona_de_Incision",System.StringComparison.OrdinalIgnoreCase)>=0||
+               objeto.name.IndexOf("Zona_de_Incision",System.StringComparison.OrdinalIgnoreCase)>=0||
+               objeto.name.IndexOf("Pulmon",System.StringComparison.OrdinalIgnoreCase)>=0||
+               objeto.name.IndexOf("Pulmón",System.StringComparison.OrdinalIgnoreCase)>=0)
+                foreach(var render in objeto.GetComponentsInChildren<Renderer>(true))render.enabled=false;
     }
     // Coloca una herramienta en su pose inicial y la deja fija sobre la mesa.
     void FijarEnMesa(Transform objeto){var nodo=objeto?objeto.GetComponent<NodoFisicoVR>():null;if(nodo)nodo.RegresarAPosicionSegura();}
+
+    void AlinearPinzasEnMesa()
+    {
+        Transform mesa=Buscar("Bandeja_de_acero");if(!mesa)mesa=Buscar("Bandeja_instrumental");if(!mesa)mesa=Buscar("Mesa_Instrumental");
+        if(!mesa)return;
+        var renderizadores=mesa.GetComponentsInChildren<Renderer>(true);if(renderizadores.Length==0)return;
+        Bounds limites=renderizadores[0].bounds;for(int i=1;i<renderizadores.Length;i++)limites.Encapsulate(renderizadores[i].bounds);
+        Vector3 baseMesa=new Vector3(limites.center.x,limites.max.y+.055f,limites.center.z);
+        if(pinzaExtraccion){pinzaExtraccion.position=baseMesa+mesa.right*.18f;pinzaExtraccion.rotation=mesa.rotation;var nodo=pinzaExtraccion.GetComponent<NodoFisicoVR>();if(nodo)nodo.ActualizarPosicionSegura(pinzaExtraccion.position,pinzaExtraccion.rotation);}
+        if(hemostato){hemostato.position=baseMesa-mesa.right*.18f;hemostato.rotation=mesa.rotation;var nodo=hemostato.GetComponent<NodoFisicoVR>();if(nodo)nodo.ActualizarPosicionSegura(hemostato.position,hemostato.rotation);}
+    }
+
+    // El separador tiene un objeto lógico para la interacción y un modelo
+    // visual importado. Ocultamos solo la malla antigua para evitar que se
+    // vean dos separadores superpuestos.
+    void OcultarVisualDuplicadoSeparador()
+    {
+        if(!separador)return;
+        Transform modelo=separador.Find("Modelo_nuevo_Separador_Abdominal");
+        if(!modelo)return;
+        foreach(var render in separador.GetComponentsInChildren<Renderer>(true))
+        {
+            if(modelo&&render.transform.IsChildOf(modelo))render.enabled=true;
+            else if(render.transform!=separador)render.enabled=false;
+        }
+        var todos=FindObjectsOfType<Transform>(true);
+        foreach(var objeto in todos)
+            if(objeto!=separador&&objeto.name.IndexOf("Separador",System.StringComparison.OrdinalIgnoreCase)>=0&&!objeto.IsChildOf(separador))
+                foreach(var render in objeto.GetComponentsInChildren<Renderer>(true))render.enabled=false;
+    }
 
     // Alinea la pieza y su objetivo con la geometría visible del quirófano.
     // Las posiciones serializadas pueden quedar desfasadas al cambiar el paciente
@@ -220,7 +276,7 @@ public class NivelCirugiaVR : MonoBehaviour
         if(!coagulo||!zonaCoagulo||!zonaSangrado)return;
 
         // El coágulo nace dentro de la cavidad, justo sobre la zona de sangrado.
-        Vector3 posicionCoagulo=zonaSangrado.position+zonaSangrado.up*.045f;
+        Vector3 posicionCoagulo=zonaSangrado.position+zonaSangrado.up*.12f;
         coagulo.position=posicionCoagulo;
         coagulo.rotation=zonaSangrado.rotation;
         var nodoCoagulo=coagulo.GetComponent<NodoFisicoVR>();
@@ -250,6 +306,17 @@ public class NivelCirugiaVR : MonoBehaviour
     void AlinearGuiasConPaciente()
     {
         if(!zonaSangrado)return;
+        if(pechoPaciente)
+        {
+            var renderizadores=pechoPaciente.GetComponentsInChildren<Renderer>(true);
+            if(renderizadores.Length>0)
+            {
+                Bounds limites=renderizadores[0].bounds;
+                for(int i=1;i<renderizadores.Length;i++)limites.Encapsulate(renderizadores[i].bounds);
+                zonaSangrado.position=limites.center+Vector3.up*.015f;
+                zonaSangrado.rotation=Quaternion.identity;
+            }
+        }
         if(zonaIncision)
         {
             zonaIncision.position=zonaSangrado.position-zonaSangrado.up*.018f;
@@ -278,20 +345,22 @@ public class NivelCirugiaVR : MonoBehaviour
         // simulador, sin depender del material del modelo importado.
         var objetoECG=new GameObject("ECG_animado_en_monitor");
         objetoECG.transform.SetParent(pantallaMonitor,false);
-        objetoECG.transform.localPosition=new Vector3(0,-.10f,-.84f);
+        // La cara visible del monitor queda hacia -Z en Quest. Mantener la
+        // línea cerca de esa superficie evita que se vea detrás del monitor.
+        objetoECG.transform.localPosition=new Vector3(0,-.10f,-.035f);
         objetoECG.transform.localRotation=Quaternion.identity;
         objetoECG.transform.localScale=Vector3.one;
         ecgAnimado=objetoECG.AddComponent<LineRenderer>();
         ecgAnimado.useWorldSpace=false;
         ecgAnimado.positionCount=48;
-        ecgAnimado.startWidth=.035f;
-        ecgAnimado.endWidth=.035f;
+        ecgAnimado.startWidth=.055f;
+        ecgAnimado.endWidth=.055f;
         ecgAnimado.numCapVertices=4;
         ecgAnimado.numCornerVertices=4;
         ecgAnimado.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
         ecgAnimado.receiveShadows=false;
-        var shaderECG=Shader.Find("Sprites/Default");if(!shaderECG)shaderECG=Shader.Find("Universal Render Pipeline/Unlit");
-        if(shaderECG)ecgAnimado.material=new Material(shaderECG);
+        var shaderECG=Shader.Find("Universal Render Pipeline/Unlit");if(!shaderECG)shaderECG=Shader.Find("Sprites/Default");
+        if(shaderECG){ecgAnimado.material=new Material(shaderECG);if(ecgAnimado.material.HasProperty("_BaseColor"))ecgAnimado.material.SetColor("_BaseColor",new Color(.05f,1f,.55f,1f));}
         ecgAnimado.startColor=new Color(.05f,1f,.55f,1f);
         ecgAnimado.endColor=new Color(.15f,1f,.8f,1f);
         ActualizarFormaECG();
@@ -301,7 +370,7 @@ public class NivelCirugiaVR : MonoBehaviour
     {
         if(!pantallaMonitor)return;
         if(ecgAnimado){ActualizarFormaECG();return;}
-        if(trazoMonitor)trazoMonitor.localPosition=new Vector3(Mathf.PingPong(tiempo*2.4f,.42f)-.21f,-.10f,-.80f);
+        if(trazoMonitor)trazoMonitor.localPosition=new Vector3(Mathf.PingPong(tiempo*2.4f,.42f)-.21f,-.10f,-.035f);
     }
     // Dibuja una onda pulsante y claramente animada sobre el monitor.
     void ActualizarFormaECG()
@@ -313,10 +382,11 @@ public class NivelCirugiaVR : MonoBehaviour
             float progreso=i/(float)(puntos-1);
             float x=Mathf.Lerp(-.78f,.78f,progreso);
             float fase=x*8.5f-tiempo*5.5f;
-            float onda=Mathf.Sin(fase)*.035f;
-            float pulso=Mathf.Pow(Mathf.Max(0f,Mathf.Sin(fase*.72f)),22f)*.19f;
+            float onda=Mathf.Sin(fase)*.075f;
+            float pulso=Mathf.Pow(Mathf.Max(0f,Mathf.Sin(fase*.72f)),22f)*.34f;
             float y=onda+pulso;
-            ecgAnimado.SetPosition(i,new Vector3(x,y,0));
+            // La pantalla usa X-Z como plano visible; en Y la onda queda de canto.
+            ecgAnimado.SetPosition(i,new Vector3(x,0,y));
         }
     }
     // Configura un rayo brillante y visible tanto en el simulador como en Quest.
@@ -399,7 +469,7 @@ public class NivelCirugiaVR : MonoBehaviour
     {
         if(!zonaIncision||trazoCorteVisual)return;
         var linea=GameObject.CreatePrimitive(PrimitiveType.Cube);linea.name="Apertura_Visual_del_Corte";
-        linea.transform.SetParent(zonaIncision.parent,true);linea.transform.position=zonaIncision.position+zonaIncision.up*.018f;linea.transform.rotation=zonaIncision.rotation;
+        linea.transform.SetParent(zonaIncision.parent,true);linea.transform.position=zonaIncision.position+zonaIncision.up*.004f;linea.transform.rotation=zonaIncision.rotation;
         linea.transform.localScale=new Vector3(.006f,.012f,.028f);
         var col=linea.GetComponent<Collider>();if(col)col.enabled=false;
         var render=linea.GetComponent<Renderer>();render.sharedMaterial=new Material(Shader.Find("Universal Render Pipeline/Lit")){color=new Color(.48f,.015f,.02f)};
@@ -410,8 +480,11 @@ public class NivelCirugiaVR : MonoBehaviour
     {
         if(!trazoCorteVisual||!zonaIncision)return;
         float p=Mathf.Clamp01(avanceCorte/LargoCorte);float largo=Mathf.Lerp(.006f,LargoCorte,p);
-        trazoCorteVisual.position=zonaIncision.position+zonaIncision.right*(-LargoCorte*.5f+largo*.5f)+zonaIncision.up*.018f;
+        // La línea queda sobre el pecho, no elevada por encima del paciente.
+        trazoCorteVisual.position=zonaIncision.position+zonaIncision.right*(-LargoCorte*.5f+largo*.5f)+zonaIncision.up*.02f;
         trazoCorteVisual.rotation=zonaIncision.rotation;trazoCorteVisual.localScale=new Vector3(largo,.012f,.028f);
+        trazoCorteVisual.gameObject.SetActive(true);
+        var render=trazoCorteVisual.GetComponent<Renderer>();if(render)render.enabled=true;
     }
     // Crea la esfera amarilla que indica al jugador dónde actuar.
     void CrearMarcadorDeObjetivo()
@@ -996,7 +1069,7 @@ public class NivelCirugiaVR : MonoBehaviour
         if(zonaIncision)zonaIncision.gameObject.SetActive(false);
         if(trazoCorteVisual)trazoCorteVisual.gameObject.SetActive(false);
         MostrarOrganos(false);
-        if(separador)separador.gameObject.SetActive(true);
+        if(separador){separador.gameObject.SetActive(true);foreach(var render in separador.GetComponentsInChildren<Renderer>(true))render.enabled=true;OcultarVisualDuplicadoSeparador();var nodo=separador.GetComponent<NodoFisicoVR>();if(nodo)nodo.RegresarAPosicionSegura();}
         if(pinzaExtraccion)pinzaExtraccion.gameObject.SetActive(false);if(hemostato)hemostato.gameObject.SetActive(false);
         if(zonaHerida)zonaHerida.gameObject.SetActive(false);
         bisturiEnMano=false;SoltarFisico(bisturi,true);paso=2;avanceCorte=0;
@@ -1053,6 +1126,7 @@ public class NivelCirugiaVR : MonoBehaviour
         foreach(var organo in organos)if(organo)
         {
             organo.gameObject.SetActive(visible);
+            if(visible)foreach(var render in organo.GetComponentsInChildren<Renderer>(true))render.enabled=true;
             // Al aparecer deben conservar la pose del campo; NodoFisicoVR los libera
             // únicamente cuando el jugador los toma.
             var nodo=organo.GetComponent<NodoFisicoVR>();if(nodo)nodo.RegresarAPosicionSegura();
@@ -1107,7 +1181,7 @@ public class NivelCirugiaVR : MonoBehaviour
         if(!coaguloEnPinza||!coagulo||!zonaCoagulo||Vector3.Distance(coagulo.position,zonaCoagulo.position)>.24f){Estado("Lleva el coágulo hasta la bandeja verde");return;}
         var nodo=coagulo.GetComponent<NodoFisicoVR>();if(nodo)nodo.GuardarEnCampo();coagulo.position=zonaCoagulo.position;coaguloEnPinza=false;paso=7;
         pinzaEnMano=false;SoltarFisico(pinzaExtraccion,true);
-        if(hemostato)hemostato.gameObject.SetActive(false);if(pinzaExtraccion)pinzaExtraccion.gameObject.SetActive(false);if(gasa)gasa.gameObject.SetActive(true);
+        if(hemostato)hemostato.gameObject.SetActive(false);if(pinzaExtraccion)pinzaExtraccion.gameObject.SetActive(false);if(gasa){gasa.gameObject.SetActive(true);foreach(var render in gasa.GetComponentsInChildren<Renderer>(true))render.enabled=true;var nodoGasa=gasa.GetComponent<NodoFisicoVR>();if(nodoGasa)nodoGasa.RegresarAPosicionSegura();}
         Estado("Extracción completa · toma la gasa y cierra el campo");
     }
     // Coloca la gasa, cierra la herida y completa el procedimiento.
