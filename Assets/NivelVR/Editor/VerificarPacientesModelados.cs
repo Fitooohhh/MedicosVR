@@ -41,9 +41,12 @@ public static class VerificarPacientesModelados
                 var go=new GameObject("Camara_revision");UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(go,s);
                 var cam=go.AddComponent<Camera>();cam.scene=s;cam.transform.position=new Vector3(2.1f,3.1f,-1.5f);cam.transform.LookAt(b.center);
                 cam.nearClipPlane=.01f;cam.fieldOfView=48;
-                var rt=new RenderTexture(1100,900,24);cam.targetTexture=rt;cam.Render();
+                // Keep preview buffers valid even when Unity reports a zero-sized
+                // preview surface during asset import or headless verification.
+                int ancho=Mathf.Max(1,1100); int alto=Mathf.Max(1,900);
+                var rt=new RenderTexture(ancho,alto,24);rt.Create();cam.targetTexture=rt;cam.Render();
                 var previa=RenderTexture.active;RenderTexture.active=rt;
-                var tex=new Texture2D(1100,900,TextureFormat.RGB24,false);tex.ReadPixels(new Rect(0,0,1100,900),0,0);tex.Apply();
+                var tex=new Texture2D(ancho,alto,TextureFormat.RGB24,false);tex.ReadPixels(new Rect(0,0,ancho,alto),0,0);tex.Apply();
                 File.WriteAllBytes("../Modelado/Paciente/Unity_"+nivel+".png",tex.EncodeToPNG());
                 RenderTexture.active=previa;cam.targetTexture=null;Object.DestroyImmediate(rt);Object.DestroyImmediate(tex);
             }
