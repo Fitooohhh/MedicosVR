@@ -19,10 +19,15 @@ Simulación de cirugía y atención médica en realidad virtual para Meta Quest.
 
 ## Escenas principales
 
-- `Assets/NivelVR/Escenas/Nivel_1_Quirofano.unity`
-- `Assets/NivelVR/Escenas/Nivel_2_Urgencias.unity`
-- `Assets/NivelVR/Escenas/Nivel_3_Preparacion.unity` — control de contaminación del quirófano (10 fases)
-- `Assets/NivelVR/Escenas/Nivel_4_Recuperacion.unity` — recuperación/UCI (10 fases)
+La secuencia queda ordenada así y está incluida en Build Settings:
+
+1. `Menu_Principal` → botón **JUGAR**
+2. `Nivel_1_Quirofano` → `Nivel_2_Urgencias`
+3. `Nivel_2_Urgencias` → `Nivel_3_Preparacion`
+4. `Nivel_3_Preparacion` → `Nivel_4_Recuperacion`
+5. `Nivel_4_Recuperacion` corregido → `Nivel_5_Estabilizacion`
+
+Las escenas están en `Assets/NivelVR/Escenas/`. El menú y el nivel 4 corregido forman parte de la misma rama `nivel-4-recuperacion`, así que al clonar la rama se obtiene el recorrido completo.
 
 ## Controles del Nivel 3
 
