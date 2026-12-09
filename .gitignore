@@ -43,3 +43,7 @@ replay_pid*.log
 .DS_Store
 Thumbs.db
 Desktop.ini
+
+# Logs de upgrade de Unity
+UpgradeLog*.htm
+

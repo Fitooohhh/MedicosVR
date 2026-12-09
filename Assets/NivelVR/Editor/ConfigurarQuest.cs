@@ -5,6 +5,7 @@ using UnityEditor.Build.Reporting;
 using UnityEditor.XR.Management;
 using UnityEngine.XR.Management;
 using UnityEngine.XR.OpenXR;
+using UnityEngine.XR.OpenXR.Features.MetaQuestSupport;
 using System.IO;
 using System.Collections.Generic;
 
@@ -25,16 +26,22 @@ public static class ConfigurarQuest
         bool tiene=false;foreach(var loader in manager.activeLoaders)if(loader is OpenXRLoader)tiene=true;
         if(!tiene){var openXR=ScriptableObject.CreateInstance<OpenXRLoader>();openXR.name="OpenXR para Meta Quest";AssetDatabase.AddObjectToAsset(openXR,contenedor);manager.TryAddLoader(openXR);}
         EditorBuildSettings.AddConfigObject(XRGeneralSettings.k_SettingsKey,contenedor,true);
+        // Activa el soporte de Meta Quest dentro de OpenXR. Sin esta función el APK
+        // no arranca en el visor aunque OpenXR esté configurado.
+        var openXRAjustes=OpenXRSettings.GetSettingsForBuildTargetGroup(BuildTargetGroup.Android);
+        if(openXRAjustes){var metaQuest=openXRAjustes.GetFeature<MetaQuestFeature>();if(metaQuest&&!metaQuest.enabled){metaQuest.enabled=true;EditorUtility.SetDirty(openXRAjustes);}}
         EditorUtility.SetDirty(contenedor);EditorUtility.SetDirty(ajustes);EditorUtility.SetDirty(manager);
 
         PlayerSettings.productName="Proyecto Medicos";
         PlayerSettings.companyName="ProyectoMedicos";
         PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.Android,"com.proyectomedicos.quirofano");
         PlayerSettings.Android.targetArchitectures=AndroidArchitecture.ARM64;
-        PlayerSettings.Android.minSdkVersion=AndroidSdkVersions.AndroidApiLevel23;
+        PlayerSettings.Android.minSdkVersion=AndroidSdkVersions.AndroidApiLevel32;
+        PlayerSettings.Android.targetSdkVersion=AndroidSdkVersions.AndroidApiLevel34;
         PlayerSettings.SetScriptingBackend(BuildTargetGroup.Android,ScriptingImplementation.IL2CPP);
         PlayerSettings.Android.useCustomKeystore=false;
-        PlayerSettings.SetGraphicsAPIs(BuildTarget.Android,new[]{UnityEngine.Rendering.GraphicsDeviceType.OpenGLES3});
+        // Vulkan primero y OpenGLES3 como respaldo. Ambos son compatibles con Quest 3.
+        PlayerSettings.SetGraphicsAPIs(BuildTarget.Android,new[]{UnityEngine.Rendering.GraphicsDeviceType.Vulkan,UnityEngine.Rendering.GraphicsDeviceType.OpenGLES3});
         PlayerSettings.SetManagedStrippingLevel(BuildTargetGroup.Android,ManagedStrippingLevel.Medium);
         PlayerSettings.defaultInterfaceOrientation=UIOrientation.LandscapeLeft;
         PlayerSettings.runInBackground=true;
