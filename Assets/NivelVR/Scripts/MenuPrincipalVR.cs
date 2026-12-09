@@ -125,6 +125,9 @@ public sealed class MenuPrincipalVR : MonoBehaviour
         objeto.transform.position = posicion;
         objeto.transform.localScale = new Vector3(tamano.x, tamano.y, 1);
         objeto.transform.LookAt(camara.transform);
+        // Unity quads/TextMesh face their local back side after LookAt when
+        // placed in front of the menu camera; flip them so labels are readable.
+        objeto.transform.Rotate(0f, 180f, 0f, Space.Self);
         return objeto;
     }
 
@@ -146,6 +149,7 @@ public sealed class MenuPrincipalVR : MonoBehaviour
         objeto.transform.SetParent(raiz);
         objeto.transform.position = posicion;
         objeto.transform.LookAt(camara.transform);
+        objeto.transform.Rotate(0f, 180f, 0f, Space.Self);
         var texto = objeto.AddComponent<TextMesh>();
         texto.text = contenido;
         texto.anchor = TextAnchor.MiddleCenter;
