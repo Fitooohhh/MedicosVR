@@ -6,6 +6,9 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/NivelVR/Escenas/Menu_Principal.unity
+    guid: 2f2c8f8a1f4a4ee6b5e10ad9a2d4c7e1
+  - enabled: 1
     path: Assets/NivelVR/Escenas/Nivel_1_Quirofano.unity
     guid: 25a3e7ee1b3479146849c36f513ab844
   - enabled: 1
