@@ -40,6 +40,22 @@ public class ControlNivelVR : MonoBehaviour
     int adherenciaActual;
     float estabilidadCuello=100f, progresoTraccionCuello, progresoCorteCuello, tiempoEstabilizacionCuello, tiempoCierreCuello;
     Vector3 cabezaPosicionInicialCuello, ultimaPuntaCorteCuello, inicioAgarreCabezaCuello;
+    // Corta la guía en tres tramos encadenados y libera las uniones manteniendo el gatillo.
+    int tramoCorteCuello, unionApuntadaPrevio=-1;
+    float progresoUnionCuello;
+    // La segunda cabeza se resiste mientras la cortan: el tejido se cierra si el
+    // bisturí se para y, de vez en cuando, la cabeza da un espasmo que arranca el
+    // progreso y sacude la línea de incisión.
+    float tiempoSiguienteEspasmoCuello=4.5f, sacudidaCuello;
+    bool guiaDesplazadaCuello;
+    Vector3 posicionBaseGuiaCuello;
+    Vector3[] posicionBaseTramosCuello=new Vector3[3];
+    // Altura real de la tapa del carrito: las herramientas se apoyan en ella.
+    float alturaSuperficieCuello=.95f;
+    // Fondo de la burbuja de instrucciones: se recalcula con la malla del texto.
+    Transform fondoBurbujaCuello;
+    TextMesh estadoPanelCuello;
+    Transform[] tramosGuiaCuello=new Transform[3];
 
     // Inicializa el nivel, detecta si la escena es de urgencias y prepara la presentación.
     void Start()
@@ -94,7 +110,7 @@ public class ControlNivelVR : MonoBehaviour
     void ConfigurarPresentacion()
     {
         if(instrucciones){instrucciones.gameObject.SetActive(false);}
-        if(estado){estado.characterSize=esNivelCinco?.0055f:.007f;estado.fontSize=esNivelCinco?58:62;estado.fontStyle=FontStyle.Bold;estado.color=new Color(.35f,1f,.78f);if(esNivelCinco&&camara)estado.transform.rotation=Quaternion.LookRotation(camara.position-estado.transform.position,Vector3.up);else estado.transform.rotation=Quaternion.identity;}
+        if(estado){estado.characterSize=.007f;estado.fontSize=esNivelCinco?60:62;estado.fontStyle=FontStyle.Bold;estado.color=new Color(.35f,1f,.78f);if(esNivelCinco&&camara)estado.transform.rotation=Quaternion.LookRotation(camara.position-estado.transform.position,Vector3.up);else estado.transform.rotation=Quaternion.identity;}
         if(esUrgencias)ConfigurarPanelUrgencias();
         var salida=GameObject.Find("Texto_de_salida");if(salida){var t=salida.GetComponent<TextMesh>();if(t){t.text="SIGUIENTE NIVEL";t.characterSize=.011f;t.fontSize=68;t.fontStyle=FontStyle.Bold;t.color=new Color(.35f,1f,.78f);salida.transform.rotation=Quaternion.identity;salida.transform.position=new Vector3(0,1.96f,3.62f);}}
         var panelSalida=GameObject.Find("Panel_para_continuar");if(panelSalida){panelSalida.transform.position=new Vector3(0,1.96f,3.69f);panelSalida.transform.localScale=new Vector3(1.6f,.34f,.07f);}
@@ -257,59 +273,206 @@ public class ControlNivelVR : MonoBehaviour
         PrepararMano(manoIzquierda);PrepararMano(manoDerecha);
         var collider=cabezaAccesoria.GetComponent<Collider>();Bounds limites=collider?collider.bounds:new Bounds(cabezaAccesoria.position,new Vector3(.18f,.18f,.18f));
         Vector3 frente=camara?(camara.position-limites.center).normalized:-Vector3.forward;
-        guiaIncisionCuello=CrearObjetivoCuello("Guia_de_incision_cuello",limites.center+Vector3.down*(limites.extents.y*.72f)+frente*(limites.extents.z+.035f),new Vector3(.2f,.045f,.025f),"guia_incision_cuello",new Color(1f,.48f,.12f));
+        // La guía se divide en tres tramos encadenados: cortarlos en orden y sin
+        // salirse de la línea es lo que hace difícil la extirpación.
+        Vector3 pGuia=limites.center+Vector3.down*(limites.extents.y*.72f)+frente*(limites.extents.z+.035f);
+        guiaIncisionCuello=CrearObjetivoCuello("Guia_de_incision_cuello",pGuia,new Vector3(.3f,.012f,.012f),"guia_incision_cuello",new Color(1f,.14f,.14f));
         guiaIncisionCuello.rotation=Quaternion.LookRotation(frente,Vector3.up);
+        for(int i=0;i<3;i++)
+        {
+            // i=0 queda a la izquierda vista del jugador, para cortar de izquierda a derecha.
+            float x=(1-i)*.0667f;
+            var tramo=CrearObjetivoCuello("Tramo_de_guia_"+(i+1),pGuia+guiaIncisionCuello.right*x,new Vector3(.06f,.05f,.03f),"tramo_guia_"+i,new Color(.55f,.25f,.06f));
+            tramo.rotation=guiaIncisionCuello.rotation;tramosGuiaCuello[i]=tramo;
+            // El corte se mide con la punta del bisturí, no con rayos: sin colisión
+            // los tramos no pueden interceptar los apuntados de las otras fases.
+            var tramoCol=tramo.GetComponent<Collider>();if(tramoCol)tramoCol.enabled=false;
+        }
+        var guiaCol=guiaIncisionCuello.GetComponent<Collider>();if(guiaCol)guiaCol.enabled=false;
+        // La línea de incisión se ve (y queda un poco delante de los tramos) para marcar el recorrido.
+        guiaIncisionCuello.position=pGuia+frente*.024f;
+        // Posiciones de reposo de la línea: así los espasmos pueden sacudirla y
+        // devolverla a su sitio sin acumular desviaciones.
+        posicionBaseGuiaCuello=guiaIncisionCuello.position;
+        for(int i=0;i<tramosGuiaCuello.Length;i++)posicionBaseTramosCuello[i]=tramosGuiaCuello[i].position;
         zonaEstabilizacionCuello=CrearObjetivoCuello("Zona_de_estabilizacion_cuello",limites.center+Vector3.up*(limites.extents.y+.04f)+frente*(limites.extents.z+.04f),new Vector3(.1f,.06f,.045f),"zona_estabilizacion_cuello",new Color(.18f,.65f,.76f));
         for(int i=0;i<3;i++)
         {
-            float x=(i-1)*limites.extents.x*.78f;
-            zonasAdherenciaCuello[i]=CrearObjetivoCuello("Union_de_tejido_"+(i+1),guiaIncisionCuello.position+guiaIncisionCuello.right*x, new Vector3(.065f,.065f,.035f),"union_cuello_"+i,new Color(.96f,.68f,.18f));
+            // Mismo eje y mismo orden que los tramos: la unión 1 queda a la izquierda
+            // del jugador. Con el separación anterior (±0.041 con cajas de 0.065) las
+            // tres se solapaban y el orden de corte quedaba al revés.
+            float x=(1-i)*.0667f;
+            zonasAdherenciaCuello[i]=CrearObjetivoCuello("Union_de_tejido_"+(i+1),pGuia+guiaIncisionCuello.right*x, new Vector3(.058f,.06f,.033f),"union_cuello_"+i,new Color(.96f,.68f,.18f));
+            // Las uniones tapaban los tramos: solo aparecen en la fase 6.
+            zonasAdherenciaCuello[i].gameObject.SetActive(false);
         }
-        Vector3 mesa=limites.center+Vector3.right*.95f-frente*.25f;mesa.y=0f;
+        // A la derecha del paciente: con el carrito escalado (1,15 m de ancho) el
+        // borde izquierdo invadía la cama, así que se separa 0,15 m de su cuerpo.
+        Vector3 mesa=limites.center+Vector3.right*1.10f-frente*.25f;mesa.y=0f;
         CrearMesaHerramientasCuello(mesa,frente);
-        Vector3 superficie=mesa+Vector3.up*.95f;
+        // La tapa está a la altura real del carrito (0,95 m tras escalarlo): ahí se
+        // apoyan las herramientas, no en el aire.
+        Vector3 superficie=mesa+Vector3.up*(alturaSuperficieCuello+.005f);
         bisturiCuello=CrearHerramientaCuello("Bisturi_de_precision",superficie+Vector3.left*.32f,"bisturi_cuello",new Color(.76f,.87f,.9f)).transform;
         pinzaCuello=CrearHerramientaCuello("Pinza_de_diseccion",superficie,"pinza_cuello",new Color(.65f,.79f,.82f)).transform;
         gasaCuello=CrearHerramientaCuello("Apósito_estéril",superficie+Vector3.right*.32f,"gasa_cuello",new Color(.78f,.92f,.88f)).transform;
         bandejaCuello=CrearObjetivoCuello("Bandeja_de_retiro",mesa+Vector3.right*.82f+Vector3.up*.08f,new Vector3(.4f,.06f,.28f),"bandeja_cuello",new Color(.12f,.46f,.49f));
-        zonaCierreCuello=CrearObjetivoCuello("Zona_de_cierre_cuello",cabezaPosicionInicialCuello-Vector3.up*(limites.extents.y*.92f)+frente*(limites.extents.z+.04f),new Vector3(.2f,.055f,.045f),"zona_vendaje",new Color(.2f,.72f,.63f));zonaCierreCuello.rotation=Quaternion.LookRotation(frente,Vector3.up);
-        vendajeCuello=CrearObjetivoCuello("Vendaje_de_cuello",cabezaPosicionInicialCuello-Vector3.up*(limites.extents.y*1.25f),new Vector3(.23f,.055f,.12f),"vendaje_cuello",new Color(.5f,.88f,.83f));vendajeCuello.gameObject.SetActive(false);
+        // La zona de cierre y el vendaje iban a 0,67 m del cuello (sobre el abdomen,
+        // lejos de donde se cortó): se anclan a la guía de incisión, que es el punto
+        // real donde hay que vendar tras extraer la cabeza.
+        zonaCierreCuello=CrearObjetivoCuello("Zona_de_cierre_cuello",pGuia+frente*.03f,new Vector3(.2f,.055f,.045f),"zona_vendaje",new Color(.2f,.72f,.63f));zonaCierreCuello.rotation=Quaternion.LookRotation(frente,Vector3.up);
+        vendajeCuello=CrearObjetivoCuello("Vendaje_de_cuello",pGuia+frente*.05f+Vector3.down*.03f,new Vector3(.23f,.055f,.12f),"vendaje_cuello",new Color(.5f,.88f,.83f));vendajeCuello.gameObject.SetActive(false);
         var alerta=GameObject.Find("Alarma_de_emergencia");if(alerta&&!alerta.GetComponent<AccionQuirurgica>())alerta.AddComponent<AccionQuirurgica>().tipo="alarma";
         var monitor=BuscarObjetivo("monitor");
         if(!monitor){var pantalla=GameObject.Find("Pantalla_activa");if(pantalla){pantalla.AddComponent<AccionQuirurgica>().tipo="monitor";}}
         if(estado){estado.gameObject.SetActive(false);estado=CrearBurbujaInstruccionesCuello();}
-        var panel=GameObject.Find("Panel_de_titulo");if(panel)
-        {
-            panel.transform.position=new Vector3(0,2.57f,3.72f);panel.transform.localScale=new Vector3(3.75f,1.18f,.09f);
-            var titulo=GameObject.Find("Titulo_del_nivel")?.GetComponent<TextMesh>();if(titulo)titulo.text="NIVEL 5 · EXTIRPACIÓN CERVICAL";
-            var pasos1=CrearTextoPanelUrgencias("Fases_extirpacion_1",panel.transform,new Vector3(-.66f,.08f,-.06f),"1  Revisar alarma y monitor\n2  Estabilizar la cabeza\n3  Tomar bisturí de precisión\n4  Abrir la guía por tramos\n5  Tomar pinza de disección",.0078f,54,TextAnchor.UpperLeft,Color.white);
-            pasos1.transform.rotation=Quaternion.Euler(0,180,0);
-            var pasos2=CrearTextoPanelUrgencias("Fases_extirpacion_2",panel.transform,new Vector3(.66f,.08f,-.06f),"6  Liberar tres uniones\n7  Extraer con tracción lenta\n8  Depositar en bandeja\n9  Colocar apósito\n10  Revisar monitor final",.0078f,54,TextAnchor.UpperLeft,Color.white);
-            pasos2.transform.rotation=Quaternion.Euler(0,180,0);
-        }
+        ConfigurarPanelFasesCuello();
         ActualizarEstado("FASE 1/10 · Apunta a la alarma y pulsa "+ControlGatilloCuello());
+    }
+    // Construye el panel dividido con las diez fases de la extirpación cervical.
+    // Las coordenadas locales se multiplican por la escala del panel (3.75,1.18,.09),
+    // por eso se usa z=-.56 para que el texto quede delante de la cara del panel.
+    void ConfigurarPanelFasesCuello()
+    {
+        var panel=GameObject.Find("Panel_de_titulo");if(!panel)return;
+        panel.transform.position=new Vector3(0,2.57f,3.72f);
+        panel.transform.localScale=new Vector3(3.75f,1.18f,.09f);
+        var titulo=GameObject.Find("Titulo_del_nivel");
+        if(titulo)
+        {
+            // El título venía rotado 180° y se leía espejado desde la posición del jugador.
+            titulo.transform.rotation=Quaternion.identity;
+            titulo.transform.position=new Vector3(0,3.06f,3.66f);
+            var textoTitulo=titulo.GetComponent<TextMesh>();
+            if(textoTitulo){textoTitulo.text="NIVEL 5 · EXTIRPACIÓN CERVICAL";textoTitulo.characterSize=.0135f;textoTitulo.fontSize=80;textoTitulo.fontStyle=FontStyle.Bold;textoTitulo.color=Color.white;textoTitulo.anchor=TextAnchor.MiddleCenter;textoTitulo.alignment=TextAlignment.Center;}
+        }
+        // Textos del panel más grandes que al principio (.0105/.009): a 6 m de los
+        // ojos apenas se llegaba a leer. Las columnas se separan para que el texto
+        // mayor no cruce el divisor.
+        var izquierda=CrearTextoPanelUrgencias("Fases_extirpacion_1",panel.transform,new Vector3(-.42f,.30f,-.56f),
+            "FASE 1  Revisar alarma y monitor\nFASE 2  Estabilizar la cabeza\nFASE 3  Tomar bisturí de precisión\nFASE 4  Cortar la guía en 3 tramos\nFASE 5  Tomar pinza de disección",.0145f,82,TextAnchor.UpperCenter,Color.white);
+        var derecha=CrearTextoPanelUrgencias("Fases_extirpacion_2",panel.transform,new Vector3(.42f,.30f,-.56f),
+            "FASE 6  Liberar las tres uniones\nFASE 7  Extraer con tracción lenta\nFASE 8  Depositar en bandeja\nFASE 9  Colocar apósito\nFASE 10  Revisar monitor final",.0145f,82,TextAnchor.UpperCenter,Color.white);
+        estadoPanelCuello=CrearTextoPanelUrgencias("Estado_fase_actual",panel.transform,new Vector3(0,-.42f,-.56f),
+            "FASE ACTUAL: 1/10 · Desactiva la alarma",.0135f,80,TextAnchor.MiddleCenter,new Color(.2f,1f,.95f));
+        CrearDivisorPanelCuello(panel.transform);
+    }
+    // Crea la línea vertical que separa las fases izquierda y derecha.
+    void CrearDivisorPanelCuello(Transform panel)
+    {
+        var divisor=GameObject.CreatePrimitive(PrimitiveType.Cube);divisor.name="Divisor_de_fases";
+        divisor.transform.position=panel.TransformPoint(new Vector3(0,-.05f,-.57f));
+        divisor.transform.localScale=new Vector3(.014f,1.0f,.008f);
+        var col=divisor.GetComponent<Collider>();if(col)Destroy(col);
+        var render=divisor.GetComponent<Renderer>();if(render){render.sharedMaterial=new Material(Shader.Find("Universal Render Pipeline/Unlit"));render.sharedMaterial.color=new Color(.72f,.8f,.84f,.8f);}
+    }
+    // Actualiza la línea de fase actual del panel, incluida la estabilidad.
+    void ActualizarPanelFasesCuello()
+    {
+        if(!estadoPanelCuello)return;
+        string fase=paso>=11?"FASE COMPLETADA · procedimiento terminado":"FASE ACTUAL: "+NumeroFaseCuello()+"/10 · "+NombreFaseCuello();
+        if(paso<11)fase+=" · estabilidad "+Mathf.RoundToInt(estabilidadCuello)+"%";
+        estadoPanelCuello.text=fase;
+        estadoPanelCuello.color=estabilidadCuello<50f?new Color(1f,.62f,.18f):new Color(.2f,1f,.95f);
     }
     TextMesh CrearBurbujaInstruccionesCuello()
     {
         if(!camara)return estado;
-        var raiz=new GameObject("Burbuja_instrucciones_Nivel_5");raiz.transform.SetParent(camara,false);raiz.transform.localPosition=new Vector3(0,.28f,1.0f);raiz.transform.localRotation=Quaternion.identity;
-        var fondo=GameObject.CreatePrimitive(PrimitiveType.Cube);fondo.name="Fondo_burbuja_fases";fondo.transform.SetParent(raiz.transform,false);fondo.transform.localPosition=Vector3.zero;fondo.transform.localScale=new Vector3(1.35f,.24f,.025f);Destroy(fondo.GetComponent<Collider>());var fr=fondo.GetComponent<Renderer>();var sh=Shader.Find("Universal Render Pipeline/Unlit");if(!sh)sh=Shader.Find("Standard");fr.material=new Material(sh);fr.material.color=new Color(.015f,.09f,.12f,.92f);
-        var go=new GameObject("Texto_burbuja_fases");go.transform.SetParent(raiz.transform,false);go.transform.localPosition=new Vector3(0,0,.018f);go.transform.localRotation=Quaternion.identity;var tm=go.AddComponent<TextMesh>();tm.characterSize=.004f;tm.fontSize=52;tm.fontStyle=FontStyle.Bold;tm.anchor=TextAnchor.MiddleCenter;tm.alignment=TextAlignment.Center;tm.color=new Color(.35f,1f,.88f);tm.text="FASE 1/10 · Apunta a la alarma";return tm;
+        var raiz=new GameObject("Burbuja_instrucciones_Nivel_5");raiz.transform.SetParent(camara,false);raiz.transform.localPosition=new Vector3(0,.38f,1.0f);raiz.transform.localRotation=Quaternion.identity;
+        var fondo=GameObject.CreatePrimitive(PrimitiveType.Cube);fondo.name="Fondo_burbuja_fases";fondo.transform.SetParent(raiz.transform,false);fondo.transform.localPosition=Vector3.zero;fondo.transform.localScale=new Vector3(1.9f,.34f,.025f);Destroy(fondo.GetComponent<Collider>());var fr=fondo.GetComponent<Renderer>();var sh=Shader.Find("Universal Render Pipeline/Unlit");if(!sh)sh=Shader.Find("Standard");fr.material=new Material(sh);fr.material.color=new Color(.015f,.09f,.12f,.92f);fondoBurbujaCuello=fondo.transform;
+        var go=new GameObject("Texto_burbuja_fases");go.transform.SetParent(raiz.transform,false);go.transform.localPosition=new Vector3(0,0,.018f);go.transform.localRotation=Quaternion.identity;var tm=go.AddComponent<TextMesh>();if(!go.GetComponent<MeshFilter>())go.AddComponent<MeshFilter>();
+        // Texto grande: con .004/52 se leía mal en el visor. Ahora va como el de los
+        // demás niveles (0,007) y el fondo se ajusta solo al tamaño real del texto.
+        tm.characterSize=.007f;tm.fontSize=60;tm.fontStyle=FontStyle.Bold;tm.anchor=TextAnchor.MiddleCenter;tm.alignment=TextAlignment.Center;tm.lineSpacing=1.2f;tm.color=new Color(.45f,1f,.9f);tm.text="FASE 1/10 · Apunta a la alarma";return tm;
+    }
+    // Parte el texto de la burbuja en dos líneas si es demasiado largo para leerlo
+    // de un vistazo: se corta por la palabra más cercana al centro.
+    string PartirTextoCuello(string s)
+    {
+        if(string.IsNullOrEmpty(s)||s.Length<=44)return s;
+        int medio=s.Length/2,corte=-1;
+        for(int i=medio;i>=0;i--)if(s[i]==' '){corte=i;break;}
+        if(corte<=0)return s;
+        return s.Substring(0,corte)+"\n"+s.Substring(corte+1);
+    }
+    // Ajusta el fondo de la burbuja al tamaño real del texto (una o dos líneas).
+    void AjustarBurbujaCuello()
+    {
+        if(!fondoBurbujaCuello||!estado)return;
+        float ancho=0,alto=0;
+        var mf=estado.GetComponent<MeshFilter>();var m=mf?mf.sharedMesh:null;
+        if(m!=null&&m.bounds.size.x>=.01f){ancho=m.bounds.size.x;alto=m.bounds.size.y;}
+        else
+        {
+            // La malla todavía no existe (se genera al pintar): se estima con la
+            // fórmula medida en el proyecto:
+            //   ancho ≈ caracteres × characterSize × fontSize × 0,0475
+            //   alto  ≈ líneas    × characterSize × fontSize × 0,097
+            string[] lineas=estado.text.Split('\n');int max=0;
+            foreach(var l in lineas)max=Mathf.Max(max,l.Length);
+            ancho=max*estado.characterSize*estado.fontSize*.0475f;
+            alto=lineas.Length*estado.characterSize*estado.fontSize*.097f;
+        }
+        if(ancho<.05f||alto<.01f)return;
+        fondoBurbujaCuello.localScale=new Vector3(ancho+.12f,alto+.07f,.025f);
     }
     void CrearMesaHerramientasCuello(Vector3 centro,Vector3 frente)
     {
-        var mesa=new GameObject("Mesa_de_instrumental_Nivel_5");mesaHerramientasCuello=mesa.transform;var modeloMesa=Resources.Load<GameObject>("Nivel5/Carrito_instrumental");if(modeloMesa){var carrito=Instantiate(modeloMesa,centro,Quaternion.identity);carrito.name="Carrito_instrumental_Nivel_5";carrito.transform.localScale=Vector3.one*.7f;mesaHerramientasCuello=carrito.transform;}
+        var mesa=new GameObject("Mesa_de_instrumental_Nivel_5");mesaHerramientasCuello=mesa.transform;
+        var modeloMesa=Resources.Load<GameObject>("Nivel5/Carrito_instrumental");
+        if(modeloMesa)
+        {
+            var carrito=Instantiate(modeloMesa,centro,Quaternion.identity);
+            carrito.name="Carrito_instrumental_Nivel_5";
+            var tr=carrito.transform;
+            // El modelo viene diminuto (la tapa quedaba en y=0,20): con las
+            // herramientas en y=0,95 flotaban 75 cm en el aire. Se escala hasta que
+            // la tapa quede a 0,95 m y se asienta la base en el suelo.
+            tr.localScale=Vector3.one;
+            Bounds b=LimitesMallaCuello(tr);
+            float escala=Mathf.Clamp(.95f/Mathf.Max(.05f,b.size.y),.5f,14f);
+            tr.localScale=Vector3.one*escala;
+            b=LimitesMallaCuello(tr);
+            float ajuste=centro.y-b.min.y;
+            tr.position+=Vector3.up*ajuste;
+            alturaSuperficieCuello=b.max.y+ajuste;
+            mesaHerramientasCuello=tr;
+        }
         Vector3 lado=Vector3.Cross(Vector3.up,frente).normalized;if(lado.sqrMagnitude<.01f)lado=Vector3.right;
         if(!modeloMesa){GameObject pieza=GameObject.CreatePrimitive(PrimitiveType.Cube);pieza.name="Superficie_mesa_esteril";pieza.transform.SetParent(mesaHerramientasCuello);pieza.transform.position=centro+Vector3.up*.91f;pieza.transform.rotation=Quaternion.identity;pieza.transform.localScale=new Vector3(1.45f,.08f,.62f);pieza.GetComponent<Renderer>().material.color=new Color(.12f,.28f,.31f);
         for(int i=-1;i<=1;i+=2)for(int j=-1;j<=1;j+=2){var pata=GameObject.CreatePrimitive(PrimitiveType.Cube);pata.name="Pata_mesa";pata.transform.SetParent(mesaHerramientasCuello);pata.transform.position=centro+lado*(.62f*i)+frente*(.22f*j)+Vector3.up*.47f;pata.transform.localScale=new Vector3(.055f,.82f,.055f);pata.GetComponent<Renderer>().material.color=new Color(.32f,.42f,.44f);}
+        alturaSuperficieCuello=.95f;
         }
-        CrearEtiquetaHerramientaCuello("BISTURÍ",centro+lado*.32f+Vector3.up*.99f);
-        CrearEtiquetaHerramientaCuello("PINZA",centro+Vector3.up*.99f);
-        CrearEtiquetaHerramientaCuello("APÓSITO",centro-lado*.32f+Vector3.up*.99f);
+        // Las etiquetas quedan justo sobre la tapa, alineadas con las herramientas.
+        float etiqueta=alturaSuperficieCuello+.045f;
+        CrearEtiquetaHerramientaCuello("BISTURÍ",centro+lado*.32f+Vector3.up*etiqueta);
+        CrearEtiquetaHerramientaCuello("PINZA",centro+Vector3.up*etiqueta);
+        CrearEtiquetaHerramientaCuello("APÓSITO",centro-lado*.32f+Vector3.up*etiqueta);
+    }
+    // Límites en mundo de todas las mallas hijas: Renderer.bounds llega
+    // desactualizado justo después de cambiar la escala, y esto no depende de ello.
+    Bounds LimitesMallaCuello(Transform raiz)
+    {
+        bool hay=false;Bounds b=new Bounds();
+        foreach(var mf in raiz.GetComponentsInChildren<MeshFilter>(true))
+        {
+            if(!mf.sharedMesh)continue;
+            Bounds lb=mf.sharedMesh.bounds;
+            for(int i=0;i<8;i++)
+            {
+                Vector3 c=lb.center+Vector3.Scale(lb.extents,new Vector3((i&1)==0?-1:1,(i&2)==0?-1:1,(i&4)==0?-1:1));
+                Vector3 w=mf.transform.TransformPoint(c);
+                if(!hay){b=new Bounds(w,Vector3.zero);hay=true;}else b.Encapsulate(w);
+            }
+        }
+        if(!hay)b=new Bounds(raiz.position,Vector3.zero);
+        return b;
     }
     void CrearEtiquetaHerramientaCuello(string texto,Vector3 posicion)
     {
-        var go=new GameObject("Etiqueta_instrumental_"+texto);go.transform.position=posicion;go.transform.rotation=camara?Quaternion.LookRotation(camara.position-posicion,Vector3.up):Quaternion.Euler(0,180,0);var tm=go.AddComponent<TextMesh>();tm.text=texto;tm.characterSize=.0028f;tm.fontSize=48;tm.fontStyle=FontStyle.Bold;tm.anchor=TextAnchor.MiddleCenter;tm.color=new Color(.82f,1f,.96f);
+        // El texto se lee desde -Z: hay que mirar el eje +Z hacia fuera, hacia el
+        // jugador. Apuntando +Z al jugador se veía en espejo (IRUTSIB).
+        var go=new GameObject("Etiqueta_instrumental_"+texto);go.transform.position=posicion;go.transform.rotation=camara?Quaternion.LookRotation(posicion-camara.position,Vector3.up):Quaternion.identity;var tm=go.AddComponent<TextMesh>();if(!go.GetComponent<MeshFilter>())go.AddComponent<MeshFilter>();tm.text=texto;tm.characterSize=.0075f;tm.fontSize=64;tm.fontStyle=FontStyle.Bold;tm.anchor=TextAnchor.MiddleCenter;tm.color=new Color(.9f,1f,.98f);
     }
     GameObject CrearHerramientaCuello(string nombre,Vector3 posicion,string tipo,Color color)
     {
@@ -332,26 +495,40 @@ public class ControlNivelVR : MonoBehaviour
         else if(paso==1||paso==10)objetivo=BuscarObjetivo("monitor");
         else if(paso==2)objetivo=zonaEstabilizacionCuello;
         else if(paso==3)objetivo=bisturiCuello;
-        else if(paso==4)objetivo=guiaIncisionCuello;
-        else if(paso==5||paso==6)objetivo=pinzaCuello;
+        else if(paso==4)objetivo=tramoCorteCuello<3&&tramosGuiaCuello[tramoCorteCuello]?tramosGuiaCuello[tramoCorteCuello]:guiaIncisionCuello;
+        else if(paso==5)objetivo=pinzaCuello;
+        else if(paso==6)objetivo=pinzaTomadaCuello&&adherenciaActual<3?zonasAdherenciaCuello[adherenciaActual]:pinzaCuello;
         else if(paso==7)objetivo=cabezaAccesoria;
         else if(paso==8)objetivo=bandejaCuello;
         else if(paso==9)objetivo=zonaCierreCuello;
         if(!objetivo){if(marcadorObjetivo)marcadorObjetivo.gameObject.SetActive(false);return;}
         if(!marcadorObjetivo){var esfera=GameObject.CreatePrimitive(PrimitiveType.Sphere);esfera.name="Marcador_objetivo_nivel_5";Destroy(esfera.GetComponent<Collider>());var r=esfera.GetComponent<Renderer>();var shader=Shader.Find("Universal Render Pipeline/Unlit");if(!shader)shader=Shader.Find("Standard");var m=new Material(shader);m.color=new Color(1f,.52f,.015f);if(m.HasProperty("_EmissionColor")){m.EnableKeyword("_EMISSION");m.SetColor("_EmissionColor",new Color(1f,.38f,.01f)*2.2f);}r.sharedMaterial=m;marcadorObjetivo=esfera.transform;}
-        Bounds bounds=new Bounds(objetivo.position,Vector3.zero);bool tieneBounds=false;foreach(var rr in objetivo.GetComponentsInChildren<Renderer>(true)){if(!rr.enabled)continue;if(!tieneBounds){bounds=rr.bounds;tieneBounds=true;}else bounds.Encapsulate(rr.bounds);}Vector3 centro=tieneBounds?bounds.center:objetivo.position;float altura=tieneBounds?bounds.extents.y:0;marcadorObjetivo.gameObject.SetActive(true);marcadorObjetivo.position=centro+Vector3.up*(altura+.16f);marcadorObjetivo.localScale=Vector3.one*(.12f+Mathf.PingPong(Time.time*2.6f,.035f));
+        Bounds bounds=new Bounds(objetivo.position,Vector3.zero);bool tieneBounds=false;foreach(var rr in objetivo.GetComponentsInChildren<Renderer>(true)){if(!rr.enabled)continue;if(!tieneBounds){bounds=rr.bounds;tieneBounds=true;}else bounds.Encapsulate(rr.bounds);}Vector3 centro=tieneBounds?bounds.center:objetivo.position;float altura=tieneBounds?bounds.extents.y:0;
+        // La esfera se sube y además se acerca a los ojos del jugador: solo con el
+        // desplazamiento hacia arriba se metía dentro de la cabeza y no se veía.
+        Vector3 ojos=camara?camara.position:centro+Vector3.back;Vector3 hacia=(ojos-centro).normalized;
+        marcadorObjetivo.gameObject.SetActive(true);
+        marcadorObjetivo.position=centro+Vector3.up*(altura+.14f)+hacia*.24f;
+        // Más grande que en los niveles 1-4 (0,09-0,115) para que se vea de un vistazo.
+        marcadorObjetivo.localScale=Vector3.one*(.14f+Mathf.PingPong(Time.time*2.6f,.055f));
     }
     void AlternarHerramientaCuello()
     {
-        Transform herramienta=paso==3?bisturiCuello:paso==5?pinzaCuello:paso==9?gasaCuello:null;
+        // En la fase de corte y en la de uniones se puede soltar y volver a tomar la
+        // herramienta: sin eso, un descarte accidental dejaría el nivel bloqueado.
+        Transform herramienta=paso==3||paso==4?bisturiCuello:paso==5||paso==6?pinzaCuello:paso==9?gasaCuello:null;
         if(!herramienta){ActualizarEstado("En esta fase no necesitas tomar una herramienta");return;}
-        bool tomada=paso==3?bisturiTomadoCuello:paso==5?pinzaTomadaCuello:gasaTomadaCuello;
-        if(tomada){herramienta.GetComponent<NodoFisicoVR>().RegresarAPosicionSegura();if(paso==3)bisturiTomadoCuello=false;else if(paso==5)pinzaTomadaCuello=false;else gasaTomadaCuello=false;ActualizarEstado("Herramienta devuelta a la mesa");return;}
+        bool tomada=paso==3||paso==4?bisturiTomadoCuello:paso==5||paso==6?pinzaTomadaCuello:gasaTomadaCuello;
+        if(tomada){herramienta.GetComponent<NodoFisicoVR>().RegresarAPosicionSegura();if(paso==3||paso==4)bisturiTomadoCuello=false;else if(paso==5||paso==6)pinzaTomadaCuello=false;else gasaTomadaCuello=false;ActualizarEstado("Herramienta devuelta a la mesa");return;}
         Transform mano=manoDerecha;var accion=BuscarAccionCuello(modoPC);
         if(!accion||accion.transform!=herramienta){ActualizarEstado("Apunta a la herramienta correcta y usa E o grip derecho");return;}
         var rb=mano?mano.GetComponent<Rigidbody>():null;var nodo=herramienta.GetComponent<NodoFisicoVR>();if(!rb||!nodo||!nodo.Agarrar(rb)){ActualizarEstado("Acércate a la mesa para tomar la herramienta");return;}
-        if(paso==3){bisturiTomadoCuello=true;ActualizarEstado("Bisturí tomado · mantén gatillo y recorre despacio la guía");}
-        else if(paso==5){pinzaTomadaCuello=true;ActualizarEstado("Pinza tomada · apunta a cada unión y pulsa el gatillo");}
+        // Tomar la herramienta es lo que abre la siguiente fase: sin este avance el
+        // nivel se quedaba clavado en "toma el bisturí" y en "toma la pinza".
+        if(paso==3){bisturiTomadoCuello=true;AvanzarNivelCinco("Bisturí tomado · mantén gatillo y recorre despacio la guía");}
+        else if(paso==4){bisturiTomadoCuello=true;ActualizarEstado("Bisturí tomado · mantén gatillo y recorre despacio la guía");}
+        else if(paso==5){pinzaTomadaCuello=true;AvanzarNivelCinco("Pinza tomada · apunta a cada unión y mantén el gatillo");}
+        else if(paso==6){pinzaTomadaCuello=true;ActualizarEstado("Pinza tomada · apunta a cada unión y pulsa el gatillo");}
         else{gasaTomadaCuello=true;ActualizarEstado("Apósito tomado · mantén gatillo y apunta al cuello");}
     }
     AccionQuirurgica BuscarAccionCuello(bool usarMouse)
@@ -389,7 +566,21 @@ public class ControlNivelVR : MonoBehaviour
     void AccionAsistidaCuelloPC()
     {
         if(!modoPC)return;
-        if(paso==4&&bisturiTomadoCuello){progresoCorteCuello=Mathf.Min(.24f,progresoCorteCuello+.06f);if(progresoCorteCuello>=.24f)AvanzarNivelCinco("Incisión abierta · toma la pinza con grip derecho");else ActualizarEstado("Corte guiado "+Mathf.RoundToInt(progresoCorteCuello/.24f*100)+"% · sigue la guía con el ratón y mantén botón derecho");return;}
+        if(paso==4&&bisturiTomadoCuello)
+        {
+            // En PC el corte asistido también exige completar los tres tramos en orden.
+            if(!gatilloMantenido){ActualizarEstado("Mantén pulsado el botón derecho y pulsa Espacio para cortar el tramo "+(tramoCorteCuello+1)+"/3");return;}
+            progresoCorteCuello+=.0185f;
+            if(progresoCorteCuello>=.055f)
+            {
+                tramosGuiaCuello[tramoCorteCuello].GetComponent<Renderer>().material.color=new Color(.18f,.76f,.56f);
+                tramoCorteCuello++;progresoCorteCuello=0f;
+                if(tramoCorteCuello>=3){AvanzarNivelCinco("Incisión completa en 3 tramos · toma la pinza con grip derecho");return;}
+                ActualizarEstado("Tramo "+tramoCorteCuello+"/3 abierto · corta ahora el tramo "+(tramoCorteCuello+1)+"/3");
+            }
+            else ActualizarEstado("Tramo "+(tramoCorteCuello+1)+"/3 · corte al "+Mathf.RoundToInt(progresoCorteCuello/.055f*100)+"% · mantén botón derecho y pulsa Espacio");
+            return;
+        }
         if(paso==7&&agarreIzquierdoCuello&&cabezaEnManoCuello){progresoTraccionCuello+=.06f;cabezaAccesoria.position+=Vector3.up*.06f;if(progresoTraccionCuello>=.24f){cabezaLiberadaCuello=true;cabezaAccesoria.SetParent(null,true);AvanzarNivelCinco("Cabeza liberada · llévala a la bandeja");}return;}
         Interactuar(false);
     }
@@ -404,9 +595,9 @@ public class ControlNivelVR : MonoBehaviour
             case 1:return "Apunta al monitor y pulsa "+ControlGatilloCuello();
             case 2:return "Mantén "+ControlAgarreIzquierdoCuello()+" en el punto azul";
             case 3:return "Apunta al bisturí y usa "+ControlAgarreDerechoCuello();
-            case 4:return modoPC?"Mantén botón derecho y pulsa Espacio para el corte guiado":"Mantén el gatillo y desliza el bisturí por la línea naranja";
+            case 4:return modoPC?"Mantén botón derecho y pulsa Espacio sobre cada tramo (1/3 → 3/3)":"Mantén el gatillo y recorre despacio el tramo naranja actual";
             case 5:return "Apunta a la pinza y usa "+ControlAgarreDerechoCuello();
-            case 6:return modoPC?"Mantén botón derecho y haz clic en cada unión de izquierda a derecha":"Pulsa el gatillo en cada unión, de izquierda a derecha";
+            case 6:return modoPC?"Mantén botón derecho quieto sobre cada unión hasta seccionarla":"Mantén el gatillo quieto sobre cada unión hasta seccionarla";
             case 7:return modoPC?"Sujeta con Q y pulsa Espacio despacio para extraer":"Sujeta con grip izquierdo y tira hacia arriba lentamente";
             case 8:return "Sujeta la cabeza, apunta a la bandeja y pulsa "+ControlGatilloCuello();
             case 9:return "Toma el apósito y mantén "+ControlGatilloCuello()+" sobre el cuello";
@@ -435,19 +626,22 @@ public class ControlNivelVR : MonoBehaviour
         if(paso>=11){ActualizarEstado("Procedimiento completado · práctica terminada");return;}
         if(paso==0&&tipo=="alarma"){AvanzarNivelCinco("Alarma atendida · revisa los signos vitales");return;}
         if(paso==1&&tipo=="monitor"){AvanzarNivelCinco("Monitor revisado · estabiliza la cabeza antes de trabajar");return;}
-        if(paso==6&&tipo.StartsWith("union_cuello_")&&pinzaTomadaCuello&&gatilloMantenido)
+        if(paso==6&&tipo.StartsWith("union_cuello_"))
         {
+            if(!pinzaTomadaCuello){ActualizarEstado("Necesitas la pinza de disección en la mano derecha");return;}
+            if(!gatilloMantenido){ActualizarEstado("Mantén el gatillo sobre la unión para seccionarla");return;}
             int indice=tipo["union_cuello_".Length]-'0';
-            if(indice!=adherenciaActual){adherenciaActual=0;AplicarResistenciaCuello("La unión se resiste · empieza otra vez por el lado izquierdo");return;}
-            zonasAdherenciaCuello[indice].GetComponent<Renderer>().material.color=new Color(.18f,.76f,.56f);adherenciaActual++;
-            if(adherenciaActual<3){ActualizarEstado("Unión liberada " + adherenciaActual+"/3 · sigue hacia el otro lado");return;}
-            AvanzarNivelCinco("Uniones liberadas · sujeta la cabeza con el grip izquierdo y tira despacio");return;
+            if(indice!=adherenciaActual){adherenciaActual=0;progresoUnionCuello=0f;AplicarResistenciaCuello("La unión se resiste · empieza otra vez por la unión 1 (izquierda)");return;}
+            ActualizarEstado("Unión "+(indice+1)+"/3 · mantén el gatillo quieto hasta seccionarla");
+            return;
         }
         if(paso==8&&tipo=="bandeja_cuello"&&cabezaLiberadaCuello&&cabezaEnManoCuello){ColocarCabezaEnBandeja();AvanzarNivelCinco("Pieza asegurada · toma el apósito con grip y presiónalo en su sitio");return;}
         if(paso==9&&tipo=="zona_vendaje"&&gasaTomadaCuello){ActualizarEstado("Mantén el gatillo sobre la zona para fijar el apósito");return;}
-        if(paso==10&&tipo=="monitor"){paso=11;ActualizarEstado("FASE 10/10 · Paciente estable · procedimiento completado");return;}
+        // Al completar se refresca el panel en el mismo acto, igual que hace
+        // AvanzarNivelCinco: si no, la línea se quedaría un frame en "10/10".
+        if(paso==10&&tipo=="monitor"){paso=11;ActualizarPanelFasesCuello();ActualizarEstado("FASE 10/10 · Paciente estable · procedimiento completado");return;}
         if(tipo=="continuar"&&paso>=11)ActualizarEstado("Práctica del nivel 5 terminada");
-        else AplicarResistenciaCuello("Esa acción aún no corresponde · fase " +(paso+1)+"/10: "+NombreFaseCuello());
+        else AplicarResistenciaCuello("Esa acción aún no corresponde · fase " +NumeroFaseCuello()+"/10: "+NombreFaseCuello());
     }
     void AplicarResistenciaCuello(string mensaje)
     {
@@ -458,18 +652,163 @@ public class ControlNivelVR : MonoBehaviour
     void AvanzarNivelCinco(string mensaje)
     {
         paso++;adherenciaActual=0;progresoCorteCuello=0f;progresoTraccionCuello=0f;tiempoCierreCuello=0f;
-        ActualizarEstado("FASE "+Mathf.Min(paso+1,10)+"/10 · "+InstruccionFaseCuello());
+        tramoCorteCuello=0;progresoUnionCuello=0f;unionApuntadaPrevio=-1;siguiendoCorteCuello=false;
+        ActualizarColoresTramosCuello();
+        ActualizarPanelFasesCuello();
+        ActualizarEstado("FASE "+NumeroFaseCuello()+"/10 · "+InstruccionFaseCuello());
     }
+    // Número de fase que ve el jugador. El panel agrupa alarma y monitor en la
+    // FASE 1, así que a partir de ahí el número es el propio paso.
+    int NumeroFaseCuello(){return paso<=1?1:Mathf.Min(paso,10);}
     string NombreFaseCuello()
     {
         switch(paso){case 0:return "Desactiva la alarma";case 1:return "Revisa el monitor";case 2:return "Estabiliza la cabeza";case 3:return "Toma el bisturí";case 4:return "Corta por la guía";case 5:return "Toma la pinza";case 6:return "Libera las uniones";case 7:return "Extrae lentamente";case 8:return "Deposita en bandeja";case 9:return "Coloca el apósito";default:return "Revisa el monitor final";}
     }
+    // Colorea los tres tramos según el avance: pendiente, en curso (con relleno de
+    // progreso) y terminado. Fuera de la fase 4 todos quedan verdes.
+    void ActualizarColoresTramosCuello()
+    {
+        if(tramosGuiaCuello==null)return;
+        for(int i=0;i<tramosGuiaCuello.Length;i++)
+        {
+            Transform t=tramosGuiaCuello[i];if(!t)continue;
+            var r=t.GetComponent<Renderer>();if(!r)continue;
+            Color c;
+            if(paso>4)c=new Color(.18f,.76f,.56f);
+            else if(paso<4)c=new Color(.55f,.25f,.06f);
+            else if(i<tramoCorteCuello)c=new Color(.18f,.76f,.56f);
+            else if(i==tramoCorteCuello)c=Color.Lerp(new Color(1f,.78f,.08f),new Color(.18f,.76f,.56f),Mathf.Clamp01(progresoCorteCuello/.055f));
+            else c=new Color(.55f,.25f,.06f);
+            r.material.color=c;
+        }
+    }
+    // Cuánto se resiste la cabeza en el tramo que se está cortando: cada tramo
+    // abierto la enfurece un poco más, así el corte se pone más difícil al final.
+    float ResistenciaCuello(){return .35f+tramoCorteCuello*.3f;}
+    // El tejido se cierra si el bisturí se para: sin esto se podía cortar a ratos.
+    void CerrarHeridaCuello(float dt)
+    {
+        if(dt<=0f||progresoCorteCuello<=0f)return;
+        progresoCorteCuello=Mathf.Max(0f,progresoCorteCuello-dt*(.012f+ResistenciaCuello()*.022f));
+    }
+    // Segundos que tarda la cabeza en dar el próximo espasmo.
+    void ReiniciarEspasmoCuello(){tiempoSiguienteEspasmoCuello=Mathf.Lerp(4.6f,2.1f,Mathf.Clamp01(ResistenciaCuello()));}
+    // Mueve la línea de incisión y la cabeza a partir de sus posiciones de reposo.
+    void AplicarTemblorGuiaCuello(Vector3 d)
+    {
+        guiaDesplazadaCuello=d.sqrMagnitude>0f;
+        if(guiaIncisionCuello)guiaIncisionCuello.position=posicionBaseGuiaCuello+d;
+        if(cabezaAccesoria)cabezaAccesoria.position=cabezaPosicionInicialCuello+d;
+        if(tramosGuiaCuello!=null)for(int i=0;i<tramosGuiaCuello.Length;i++)if(tramosGuiaCuello[i])tramosGuiaCuello[i].position=posicionBaseTramosCuello[i]+d;
+    }
+    // Espasmo: la cabeza no quiere que la corten. Arranca el progreso del tramo
+    // y tembla la línea el tiempo justo para que tengas que volver a seguirla.
+    void EspasmoCuello()
+    {
+        ReiniciarEspasmoCuello();sacudidaCuello=.55f;
+        if(progresoCorteCuello>0f||siguiendoCorteCuello)
+        {
+            progresoCorteCuello=0f;siguiendoCorteCuello=false;
+            AplicarResistenciaCuello("¡Espasmo! La cabeza se resiste y no quiere que la corten · repite el tramo "+(tramoCorteCuello+1)+"/3");
+        }
+        else ActualizarEstado("La cabeza se agita · espera a que se calme");
+        // Efecto inmediato: el temblor se nota sin esperar al siguiente frame.
+        AplicarTemblorGuiaCuello(new Vector3(.006f,0f,0f));
+    }
     void ActualizarProcedimientoCuello()
     {
+        ActualizarPanelFasesCuello();
+        ActualizarColoresTramosCuello();
+        // La línea solo tiembla durante un espasmo de la fase 4: al salir de esa
+        // fase, o al calmarse la cabeza, vuelve a su posición de reposo.
+        if(guiaDesplazadaCuello&&(paso!=4||sacudidaCuello<=0f))AplicarTemblorGuiaCuello(Vector3.zero);
+        // Las uniones de tejido solo existen en la fase 6: mientras tanto tapan los
+        // tramos ya cortados y se pueden apuntar por error con la pinza.
+        if(zonasAdherenciaCuello!=null)foreach(var u in zonasAdherenciaCuello)
+        {
+            if(!u)continue;bool activa=paso==6;
+            if(u.gameObject.activeSelf==activa)continue;
+            u.gameObject.SetActive(activa);
+            if(activa){var r=u.GetComponent<Renderer>();if(r)r.material.color=new Color(.96f,.68f,.18f);}
+        }
         if(paso==2&&estabilizandoCuello&&agarreIzquierdoCuello){tiempoEstabilizacionCuello+=Time.deltaTime;if(tiempoEstabilizacionCuello>=1.6f){estabilizandoCuello=false;AvanzarNivelCinco("Cabeza estabilizada · toma el bisturí con grip derecho");}}
-        if(paso==4&&bisturiTomadoCuello&&gatilloMantenido&&bisturiCuello){Vector3 punta=bisturiCuello.position+bisturiCuello.forward*.11f;Vector3 local=guiaIncisionCuello.InverseTransformPoint(punta);bool sobreGuia=Mathf.Abs(local.y)<.075f&&Mathf.Abs(local.z)<.11f&&Mathf.Abs(local.x)<.2f;if(sobreGuia){if(!siguiendoCorteCuello){ultimaPuntaCorteCuello=punta;siguiendoCorteCuello=true;}else{float delta=Vector3.Distance(punta,ultimaPuntaCorteCuello);if(delta<.045f)progresoCorteCuello+=delta;else{progresoCorteCuello=Mathf.Max(0,progresoCorteCuello-.025f);estabilidadCuello=Mathf.Max(25,estabilidadCuello-1);}ultimaPuntaCorteCuello=punta;}if(progresoCorteCuello>=.24f){siguiendoCorteCuello=false;AvanzarNivelCinco("Incisión abierta · toma la pinza con grip derecho");}}else if(siguiendoCorteCuello){progresoCorteCuello=Mathf.Max(0,progresoCorteCuello-.008f);siguiendoCorteCuello=false;}}
+        if(paso==4&&bisturiTomadoCuello&&gatilloMantenido&&bisturiCuello)
+        {
+            Vector3 punta=bisturiCuello.position+bisturiCuello.forward*.11f;
+            // El tramo actual solo avanza si la punta entra por su lado y avanza lento
+            // en la dirección correcta: movimientos bruscos o al revés castigan el corte.
+            Transform tramo=tramosGuiaCuello[tramoCorteCuello];if(!tramo)return;
+            Vector3 localTramo=tramo.InverseTransformPoint(punta);
+            bool dentroTramo=Mathf.Abs(localTramo.x)<.7f&&Mathf.Abs(localTramo.y)<.9f&&Mathf.Abs(localTramo.z)<1.2f;
+            if(!dentroTramo){if(siguiendoCorteCuello){siguiendoCorteCuello=false;progresoCorteCuello=0f;AplicarResistenciaCuello("Saliste del tramo "+(tramoCorteCuello+1)+"/3 · empieza ese tramo otra vez");}return;}
+            if(!siguiendoCorteCuello){ultimaPuntaCorteCuello=punta;siguiendoCorteCuello=true;return;}
+            float delta=Vector3.Distance(punta,ultimaPuntaCorteCuello);
+            if(delta<.002f)return;
+            float avance=Vector3.Dot(punta-ultimaPuntaCorteCuello,-tramo.right);
+            if(delta>.03f||avance<-.005f)
+            {
+                progresoCorteCuello=Mathf.Max(0,progresoCorteCuello-.06f);estabilidadCuello=Mathf.Max(25,estabilidadCuello-2f);
+                siguiendoCorteCuello=false;ultimaPuntaCorteCuello=punta;
+                ActualizarEstado(delta>.03f?"Movimiento brusco · repite el tramo "+(tramoCorteCuello+1)+"/3 con suavidad · estabilidad "+Mathf.RoundToInt(estabilidadCuello)+"%":"Cortas al revés · ve de izquierda a derecha en el tramo "+(tramoCorteCuello+1)+"/3");
+                return;
+            }
+            progresoCorteCuello+=avance;ultimaPuntaCorteCuello=punta;
+            if(progresoCorteCuello>=.055f)
+            {
+                tramo.GetComponent<Renderer>().material.color=new Color(.18f,.76f,.56f);
+                tramoCorteCuello++;progresoCorteCuello=0f;siguiendoCorteCuello=false;ReiniciarEspasmoCuello();
+                if(tramoCorteCuello>=3){AvanzarNivelCinco("Incisión completa en 3 tramos · toma la pinza con grip derecho");return;}
+                ActualizarEstado("Tramo "+tramoCorteCuello+"/3 abierto · corta ahora el tramo "+(tramoCorteCuello+1)+"/3 de izquierda a derecha");
+            }
+            else ActualizarEstado("Tramo "+(tramoCorteCuello+1)+"/3 · corte al "+Mathf.RoundToInt(progresoCorteCuello/.055f*100)+"% · sigue la línea con suavidad");
+        }
+        // La cabeza se resiste mientras la cortas: el tejido se cierra si te paras
+        // y, de vez en cuando, la cabeza da un espasmo que arranca el progreso y
+        // sacude la línea de incisión. Por eso el corte no se puede hacer a ratos.
+        if(paso==4&&bisturiTomadoCuello)
+        {
+            tiempoSiguienteEspasmoCuello-=Time.deltaTime;
+            if(tiempoSiguienteEspasmoCuello<=0f)EspasmoCuello();
+            if(sacudidaCuello>0f)
+            {
+                sacudidaCuello-=Time.deltaTime;
+                AplicarTemblorGuiaCuello(new Vector3(Mathf.Sin(Time.time*52f)*.010f,Mathf.Sin(Time.time*67f)*.006f,0f));
+                if(sacudidaCuello<=0f)AplicarTemblorGuiaCuello(Vector3.zero);
+            }
+            CerrarHeridaCuello(Time.deltaTime);
+        }
         if(paso==7&&cabezaEnManoCuello&&!cabezaLiberadaCuello){float avance=cabezaAccesoria.position.y-inicioAgarreCabezaCuello.y;if(avance-progresoTraccionCuello>.075f){AplicarResistenciaCuello("Tirón brusco · suelta y vuelve a intentarlo con suavidad");SoltarAgarreIzquierdoCuello();}else if(avance>progresoTraccionCuello)progresoTraccionCuello=avance;if(progresoTraccionCuello>.24f){cabezaLiberadaCuello=true;cabezaAccesoria.SetParent(null,true);AvanzarNivelCinco("Cabeza liberada · llévala a la bandeja");}}
         if(paso==9&&gasaTomadaCuello&&gatilloMantenido){Transform mano=modoPC?camara:manoDerecha;if(mano){Ray r=new Ray(mano.position,mano.forward);if(Physics.Raycast(r,out RaycastHit h,1.5f)&&h.collider.GetComponentInParent<AccionQuirurgica>()?.tipo=="zona_vendaje")tiempoCierreCuello+=Time.deltaTime;else tiempoCierreCuello=Mathf.Max(0,tiempoCierreCuello-Time.deltaTime);}if(tiempoCierreCuello>1.4f){vendajeCuello.gameObject.SetActive(true);AvanzarNivelCinco("Apósitos fijados · revisa el monitor final");}}
+        // Fase 6: cada unión necesita mantenerse el gatillo encima un rato; soltarlo o
+        // apuntar a otra unión reinicia el progreso de esa unión.
+        if(paso==6&&pinzaTomadaCuello&&gatilloMantenido)
+        {
+            Transform origen=modoPC?camara:manoDerecha;
+            Ray r=modoPC&&camara?camara.GetComponent<Camera>().ScreenPointToRay(Input.mousePosition):new Ray(origen.position,origen.forward);
+            var hits=Physics.RaycastAll(r,4.5f,~0,QueryTriggerInteraction.Collide);
+            System.Array.Sort(hits,(a,b)=>a.distance.CompareTo(b.distance));
+            Transform unionApuntada=null;
+            foreach(var h in hits){var a=h.collider.GetComponentInParent<AccionQuirurgica>();if(a&&a.tipo.StartsWith("union_cuello_")){unionApuntada=a.transform;break;}}
+            int indiceActual=-1;
+            if(unionApuntada){var acc=unionApuntada.GetComponent<AccionQuirurgica>();if(acc&&acc.tipo.Length>"union_cuello_".Length)indiceActual=acc.tipo["union_cuello_".Length]-'0';}
+            if(indiceActual<0){progresoUnionCuello=Mathf.Max(0,progresoUnionCuello-Time.deltaTime*2f);}
+            else if(indiceActual!=adherenciaActual){if(indiceActual!=unionApuntadaPrevio){unionApuntadaPrevio=indiceActual;AplicarResistenciaCuello("Unión fuera de orden · corta primero la unión "+(adherenciaActual+1));}progresoUnionCuello=0f;}
+            else
+            {
+                unionApuntadaPrevio=indiceActual;progresoUnionCuello+=Time.deltaTime;
+                var render=unionApuntada.GetComponent<Renderer>();
+                if(render)render.material.color=Color.Lerp(new Color(.96f,.68f,.18f),new Color(.18f,.76f,.56f),Mathf.Clamp01(progresoUnionCuello/.9f));
+                if(progresoUnionCuello>=.9f)
+                {
+                    if(render)render.material.color=new Color(.18f,.76f,.56f);
+                    adherenciaActual++;progresoUnionCuello=0f;
+                    if(adherenciaActual>=3){AvanzarNivelCinco("Uniones liberadas · sujeta la cabeza con el grip izquierdo y tira despacio");return;}
+                    ActualizarEstado("Unión liberada "+adherenciaActual+"/3 · mantén el gatillo sobre la unión "+(adherenciaActual+1));
+                }
+                else ActualizarEstado("Separando unión "+(indiceActual+1)+"/3 · "+Mathf.RoundToInt(progresoUnionCuello/.9f*100)+"% · no sueltes el gatillo");
+            }
+        }
+        else if(paso==6)progresoUnionCuello=0f;
         if(estado&&paso<11)estado.color=estabilidadCuello<50f?new Color(1f,.62f,.18f):new Color(.35f,1f,.78f);
     }
     // Mueve físicamente la mano derecha del modo PC.
@@ -556,10 +895,10 @@ public class ControlNivelVR : MonoBehaviour
         Vector2 giro=OVRInput.Get(OVRInput.RawAxis2D.RThumbstick);if(giro.sqrMagnitude<.01f){dispositivos.Clear();InputDevices.GetDevicesAtXRNode(XRNode.RightHand,dispositivos);foreach(var d in dispositivos)if(d.isValid&&d.TryGetFeatureValue(CommonUsages.primary2DAxis,out giro))break;}
         pausaGiro-=Time.deltaTime;bool gira=Mathf.Abs(giro.x)>.72f;if(gira&&!giroAnterior&&pausaGiro<=0){jugador.Rotate(0,giro.x>0?30:-30,0);pausaGiro=.25f;}giroAnterior=gira;
     }
-    bool HerramientaCuelloTomada(){return paso==3?bisturiTomadoCuello:paso==5?pinzaTomadaCuello:paso==9&&gasaTomadaCuello;}
+    bool HerramientaCuelloTomada(){return paso==3||paso==4?bisturiTomadoCuello:paso==5||paso==6?pinzaTomadaCuello:paso==9&&gasaTomadaCuello;}
     bool ApuntaHerramientaCuello()
     {
-        var a=BuscarAccionCuello(false);return a&&((paso==3&&a.tipo=="bisturi_cuello")||(paso==5&&a.tipo=="pinza_cuello")||(paso==9&&a.tipo=="gasa_cuello"));
+        var a=BuscarAccionCuello(false);return a&&(((paso==3||paso==4)&&a.tipo=="bisturi_cuello")||((paso==5||paso==6)&&a.tipo=="pinza_cuello")||(paso==9&&a.tipo=="gasa_cuello"));
     }
 
     // Desplaza al jugador en relación con la orientación de la cámara.
@@ -719,7 +1058,14 @@ public class ControlNivelVR : MonoBehaviour
     // Devuelve el nombre del objetivo actual a partir del arreglo de secuencia.
     string NombrePasoActual(){if(secuencia==null||paso>=secuencia.Length)return "todos los objetivos";return secuencia[paso].Replace('_',' ');}
     // Cambia el texto de estado mostrado al jugador.
-    void ActualizarEstado(string s){if(estado)estado.text=s;}
+    void ActualizarEstado(string s)
+    {
+        if(!estado)return;
+        // En el nivel 5 la burbuja parte los textos largos en dos líneas y ajusta su
+        // fondo al tamaño real: así se lee de un vistazo en el visor.
+        if(esNivelCinco&&fondoBurbujaCuello){estado.text=PartirTextoCuello(s);AjustarBurbujaCuello();}
+        else estado.text=s;
+    }
 }
 
 
