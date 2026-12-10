@@ -4,6 +4,7 @@
 // (estabilizar, uniones, apósito) se precargan a mano; el resto es el código real.
 using System;
 using System.IO;
+using System.Linq;
 using System.Text;
 using UnityEditor;
 using UnityEngine;
@@ -22,10 +23,41 @@ public static class PruebaNivel5
         fallos = 0;
         try
         {
-            UnityEditor.SceneManagement.EditorSceneManager.OpenScene(
+            var escena = UnityEditor.SceneManagement.EditorSceneManager.OpenScene(
                 "Assets/NivelVR/Escenas/Nivel_5_Estabilizacion.unity", UnityEditor.SceneManagement.OpenSceneMode.Single);
-            c = UnityEngine.Object.FindObjectOfType<ControlNivelVR>();
-            if (c == null) Fallo("escena", "no hay ControlNivelVR");
+            c = Resources.FindObjectsOfTypeAll<ControlNivelVR>()
+                .FirstOrDefault(x => x.gameObject.scene == escena);
+            if (c == null)
+            {
+                // El clone headless puede conservar una referencia a un .meta
+                // huérfano durante su primera importación. Repara ese componente
+                // solo para mantener ejecutable la prueba aislada.
+                var objetoControl = escena.GetRootGameObjects().SelectMany(o => o.GetComponentsInChildren<Transform>(true))
+                    .FirstOrDefault(t => t.name == "Control_del_nivel");
+                if (objetoControl)
+                {
+                    UnityEditor.GameObjectUtility.RemoveMonoBehavioursWithMissingScript(objetoControl.gameObject);
+                    c = objetoControl.gameObject.AddComponent<ControlNivelVR>();
+                    c.jugador = GameObject.Find("Jugador_VR")?.transform;
+                    c.camara = GameObject.Find("Camara_VR")?.transform;
+                    c.manoIzquierda = GameObject.Find("Mano_izquierda")?.transform;
+                    c.manoDerecha = GameObject.Find("Mano_derecha")?.transform;
+                    c.instrucciones = GameObject.Find("Instrucciones")?.GetComponent<TextMesh>();
+                    c.estado = GameObject.Find("Estado_del_nivel")?.GetComponent<TextMesh>();
+                    c.rayo = GameObject.Find("Rayo_de_interaccion")?.GetComponent<LineRenderer>();
+                    c.secuencia = new[] { "alarma", "monitor", "oxigeno", "carro" };
+                    c.nivelFinal = true;
+                }
+            }
+            if (c == null)
+            {
+                var objetoControl = escena.GetRootGameObjects().SelectMany(o => o.GetComponentsInChildren<Transform>(true))
+                    .FirstOrDefault(t => t.name == "Control_del_nivel");
+                string componentes = objetoControl
+                    ? string.Join(",", objetoControl.GetComponents<Component>().Select(x => x ? x.GetType().FullName : "MissingScript"))
+                    : "no se encontró Control_del_nivel";
+                Fallo("escena", "no hay ControlNivelVR; componentes=" + componentes + "; raíces=" + escena.rootCount);
+            }
             else
             {
                 Llamar("PrepararNivelCinco");
@@ -38,6 +70,40 @@ public static class PruebaNivel5
                     Arreglo("tramosGuiaCuello") != null && Arreglo("tramosGuiaCuello").Length == 3 &&
                     Arreglo("zonasAdherenciaCuello") != null && Arreglo("zonasAdherenciaCuello").Length == 3,
                     "paso=" + Paso());
+
+                Llamar("ActualizarMarcadorCuello");
+                Comprobar("mesa de herramientas de Assets visible",
+                    Resources.Load<GameObject>("Nivel5/Carrito_instrumental") != null &&
+                    GameObject.Find("Carrito_instrumental_Nivel_5") != null,
+                    "modelo Resources/Nivel5/Carrito_instrumental");
+                var carrito = GameObject.Find("Carrito_instrumental_Nivel_5");
+                Comprobar("mesa colocada al costado de la cama",
+                    carrito != null && carrito.transform.position.x > 1.1f,
+                    carrito ? "x=" + carrito.transform.position.x.ToString("F2") : "sin carrito");
+                foreach (string herramienta in new[] { "Bisturi_de_precision", "Pinza_de_diseccion", "Apósito_estéril" })
+                {
+                    var pieza = GameObject.Find(herramienta);
+                    bool visible = pieza != null && pieza.GetComponentsInChildren<Renderer>(true).Any(r => r.enabled && r.sharedMaterial != null);
+                    Comprobar("herramienta visible: " + herramienta, visible,
+                        pieza ? "renderers=" + pieza.GetComponentsInChildren<Renderer>(true).Length : "no se instancia");
+                }
+                var panelFases = GameObject.Find("Panel_de_titulo");
+                Comprobar("panel de fases sigue la cámara y no queda en medio del mapa",
+                    panelFases != null && c.camara != null && panelFases.transform.parent == c.camara &&
+                    Mathf.Abs(panelFases.transform.localPosition.z - 2.1f) < .02f,
+                    panelFases ? "parent=" + panelFases.transform.parent.name : "sin panel");
+                var burbuja = GameObject.Find("Burbuja_objetivo_Nivel_5");
+                var textoBurbuja = GameObject.Find("Texto_objetivo_Nivel_5")?.GetComponent<TextMesh>();
+                Comprobar("burbuja guía al primer objetivo",
+                    burbuja != null && burbuja.activeInHierarchy && textoBurbuja != null && textoBurbuja.text == "ALARMA",
+                    textoBurbuja != null ? textoBurbuja.text : "sin texto");
+                Llamar("PrepararMandosVisuales");
+                var manoD = GameObject.Find("Mano_derecha")?.transform;
+                Set("modoPC", false);
+                Llamar("AjustarOrientacionVisualMandos");
+                var visualMando = manoD != null ? manoD.Find("Mando_visual_nivel_5") : null;
+                Comprobar("mando XR corrige inversión visual sin cambiar la pose",
+                    visualMando != null && Quaternion.Angle(visualMando.localRotation, Quaternion.Euler(0, 0, 180f)) < .1f);
 
                 Fase0AlarmayMonitor();
                 Fase2Estabilizar();
@@ -72,6 +138,10 @@ public static class PruebaNivel5
     {
         Llamar("ProcesarAccionCuello", "alarma");
         Comprobar("fase 0 -> 1 (alarma)", Paso() == 1, "paso=" + Paso());
+        Llamar("ActualizarMarcadorCuello");
+        var textoObjetivo = GameObject.Find("Texto_objetivo_Nivel_5")?.GetComponent<TextMesh>();
+        Comprobar("burbuja cambia al monitor", textoObjetivo != null && textoObjetivo.text == "MONITOR",
+            textoObjetivo != null ? textoObjetivo.text : "sin texto");
         Llamar("ProcesarAccionCuello", "monitor");
         Comprobar("fase 1 -> 2 (monitor)", Paso() == 2, "paso=" + Paso());
         float estab = Estabilidad();

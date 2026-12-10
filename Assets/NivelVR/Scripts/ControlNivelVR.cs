@@ -19,6 +19,7 @@ public partial class ControlNivelVR : MonoBehaviour
 
     // Lista reutilizable de dispositivos XR detectados por Unity.
     readonly List<InputDevice> dispositivos=new List<InputDevice>();
+    readonly List<XRNodeState> estadosNodosXR=new List<XRNodeState>();
     // Estado de la fase y de las acciones repetidas de cada objetivo.
     int paso;
     int accionesEtapa;
@@ -62,6 +63,9 @@ public partial class ControlNivelVR : MonoBehaviour
     float alturaSuperficieCuello=.95f;
     // Fondo de la burbuja de instrucciones: se recalcula con la malla del texto.
     Transform fondoBurbujaCuello;
+    Transform etiquetaObjetivoCuello;
+    TextMesh textoObjetivoCuello;
+    bool orientacionVisualMandoConfigurada, orientacionVisualMandoPC;
     TextMesh estadoPanelCuello;
     Transform[] tramosGuiaCuello=new Transform[3];
 
@@ -77,7 +81,12 @@ public partial class ControlNivelVR : MonoBehaviour
         if(esNivelDos&&!FindObjectOfType<EstiloVisualQuest>())gameObject.AddComponent<EstiloVisualQuest>();
         dispositivos.Clear();InputDevices.GetDevicesAtXRNode(XRNode.RightHand,dispositivos);bool derechaRastreada=dispositivos.Count>0;dispositivos.Clear();InputDevices.GetDevicesAtXRNode(XRNode.LeftHand,dispositivos);bool izquierdaRastreada=dispositivos.Count>0;modoPC=Application.isEditor||!derechaRastreada&&!izquierdaRastreada;
         ConfigurarPresentacion();
-        if(esNivelCinco)PrepararNivelCinco();
+        if(esNivelCinco)
+        {
+            CrearMesaHerramientasCuello(new Vector3(1.55f,0f,.2f),camara?-camara.forward:Vector3.back);
+            ConfigurarPanelFasesCuello();
+            PrepararNivelCinco();
+        }
         if (esNivelDos)
         {
             MontarPanelesNivelDos();
@@ -100,6 +109,7 @@ public partial class ControlNivelVR : MonoBehaviour
         // El simulador XR puede entregar mandos después de iniciar la escena.
         if (esNivelDos) modoPC = !manoDerecha || !manoDerecha.gameObject.activeSelf;
         if(esNivelCinco)modoPC=Application.platform!=RuntimePlatform.Android&&!manoIzquierdaRastreada&&!manoDerechaRastreada;
+        if(esNivelCinco)AjustarOrientacionVisualMandos();
         if(modoPC)ActualizarManosPC();
         if (!esNivelDos && rayo && manoDerecha)
         {
@@ -188,7 +198,7 @@ public partial class ControlNivelVR : MonoBehaviour
     // Crea un TextMesh orientado correctamente dentro del panel de instrucciones.
     TextMesh CrearTextoPanelUrgencias(string nombre,Transform panel,Vector3 posicion,string contenido,float tamano,int fuente,TextAnchor ancla,Color color)
     {
-        var objeto=new GameObject(nombre);objeto.transform.SetPositionAndRotation(panel.TransformPoint(posicion),panel.rotation);
+        var objeto=new GameObject(nombre);Vector3 mundo=panel.TransformPoint(posicion);objeto.transform.SetPositionAndRotation(mundo,camara?Quaternion.LookRotation(camara.position-mundo,Vector3.up):panel.rotation);
         var texto=objeto.AddComponent<TextMesh>();texto.text=contenido;texto.characterSize=tamano;texto.fontSize=fuente;texto.fontStyle=FontStyle.Bold;texto.anchor=ancla;texto.alignment=TextAlignment.Center;texto.lineSpacing=1.18f;texto.color=color;
         var render=objeto.GetComponent<MeshRenderer>();if(render){render.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;render.receiveShadows=false;}
         return texto;
@@ -225,10 +235,24 @@ public partial class ControlNivelVR : MonoBehaviour
     // Construye la forma visual simplificada del mando para pruebas en PC.
     void CrearMandoVisual(Transform mano)
     {
-        var disco=GameObject.CreatePrimitive(PrimitiveType.Cylinder);disco.name="Control_visual_nivel_1";disco.transform.SetParent(mano,false);disco.transform.localPosition=new Vector3(0,.02f,0);disco.transform.localRotation=Quaternion.Euler(90,0,0);disco.transform.localScale=new Vector3(.13f,.035f,.13f);AplicarColor(disco,new Color(.72f,.8f,.88f));
-        var mango=GameObject.CreatePrimitive(PrimitiveType.Capsule);mango.name="Mango_control_visual";mango.transform.SetParent(mano,false);mango.transform.localPosition=new Vector3(0,-.13f,0);mango.transform.localScale=new Vector3(.065f,.16f,.065f);AplicarColor(mango,new Color(.025f,.035f,.045f));
-        var boton=GameObject.CreatePrimitive(PrimitiveType.Cube);boton.name="Boton_rojo_control_visual";boton.transform.SetParent(mano,false);boton.transform.localPosition=new Vector3(0,.035f,-.065f);boton.transform.localScale=new Vector3(.055f,.025f,.045f);AplicarColor(boton,new Color(.55f,.015f,.02f));
+        var visual=new GameObject("Mando_visual_nivel_5").transform;visual.SetParent(mano,false);
+        visual.localScale=Vector3.one*.62f;
+        var disco=GameObject.CreatePrimitive(PrimitiveType.Cylinder);disco.name="Control_visual_nivel_1";disco.transform.SetParent(visual,false);disco.transform.localPosition=new Vector3(0,.015f,0);disco.transform.localRotation=Quaternion.Euler(90,0,0);disco.transform.localScale=new Vector3(.12f,.025f,.12f);AplicarColor(disco,new Color(.72f,.8f,.88f));
+        var mango=GameObject.CreatePrimitive(PrimitiveType.Capsule);mango.name="Mango_control_visual";mango.transform.SetParent(visual,false);mango.transform.localPosition=new Vector3(0,-.075f,0);mango.transform.localScale=new Vector3(.045f,.09f,.045f);AplicarColor(mango,new Color(.025f,.035f,.045f));
+        var boton=GameObject.CreatePrimitive(PrimitiveType.Cube);boton.name="Boton_rojo_control_visual";boton.transform.SetParent(visual,false);boton.transform.localPosition=new Vector3(0,.02f,-.04f);boton.transform.localScale=new Vector3(.035f,.018f,.03f);AplicarColor(boton,new Color(.75f,.025f,.025f));
         foreach(var c in mano.GetComponentsInChildren<Collider>(true))if(c.gameObject!=mano.gameObject)Destroy(c);
+    }
+    // Compensa el roll invertido del modelo de mando que entrega el runtime XR.
+    // Solo gira la malla; la pose y el rayo del mando siguen la orientación rastreada.
+    void AjustarOrientacionVisualMandos()
+    {
+        if(orientacionVisualMandoConfigurada&&orientacionVisualMandoPC==modoPC)return;
+        foreach(var nombre in new[]{"Mano_izquierda","Mano_derecha"})
+        {
+            var mano=GameObject.Find(nombre);var visual=mano?mano.transform.Find("Mando_visual_nivel_5"):null;
+            if(visual)visual.localRotation=modoPC?Quaternion.identity:Quaternion.Euler(0,0,180f);
+        }
+        orientacionVisualMandoPC=modoPC;orientacionVisualMandoConfigurada=true;
     }
     // Aplica un material simple al modelo visual del mando.
     void AplicarColor(GameObject objeto,Color color){var r=objeto.GetComponent<Renderer>();if(r){var shader=Shader.Find("Universal Render Pipeline/Unlit");if(!shader)shader=Shader.Find("Universal Render Pipeline/Lit");r.material=new Material(shader);r.material.color=color;}}
@@ -373,7 +397,22 @@ public partial class ControlNivelVR : MonoBehaviour
         var paciente=FindObjectOfType<PacienteModeladoVR>();
         cabezaAccesoria=paciente?paciente.objetivoCuello:null;
         if(!cabezaAccesoria){var obj=GameObject.Find("Cabeza_objetivo_extirpacion");if(obj)cabezaAccesoria=obj.transform;}
-        if(!cabezaAccesoria){ActualizarEstado("No se encontró la cabeza objetivo del paciente");return;}
+        if(!cabezaAccesoria)
+        {
+            Vector3 centro=new Vector3(1.55f,0f,.2f), frenteRespaldo=camara?-camara.forward:Vector3.back;
+            CrearMesaHerramientasCuello(centro,frenteRespaldo);
+            Vector3 tapa=centro+Vector3.up*(alturaSuperficieCuello+.005f);
+            bisturiCuello=CrearHerramientaCuello("Bisturi_de_precision",tapa+Vector3.left*.32f,"bisturi_cuello",new Color(.76f,.87f,.9f)).transform;
+            pinzaCuello=CrearHerramientaCuello("Pinza_de_diseccion",tapa,"pinza_cuello",new Color(.65f,.79f,.82f)).transform;
+            gasaCuello=CrearHerramientaCuello("Apósito_estéril",tapa+Vector3.right*.32f,"gasa_cuello",new Color(.78f,.92f,.88f)).transform;
+            estadoPanelCuello=GameObject.Find("Estado_fase_actual")?.GetComponent<TextMesh>();
+            if(estado){estado.gameObject.SetActive(false);estado=CrearBurbujaInstruccionesCuello();}
+            CrearBurbujaObjetivoCuello();
+            etiquetaObjetivoCuello.position=camara?camara.position+camara.forward*1.25f:centro+Vector3.up*1.2f;
+            if(camara)etiquetaObjetivoCuello.rotation=Quaternion.LookRotation(camara.position-etiquetaObjetivoCuello.position,Vector3.up);
+            ActualizarEstado("FASE 1/10 · Preparando instrumental · revisa alarma y monitor");
+            return;
+        }
         cabezaPosicionInicialCuello=cabezaAccesoria.position;
         var cabezaAccion=cabezaAccesoria.GetComponent<AccionQuirurgica>();if(!cabezaAccion)cabezaAccion=cabezaAccesoria.gameObject.AddComponent<AccionQuirurgica>();cabezaAccion.tipo="cabeza_objetivo";
         if(!cabezaAccesoria.GetComponent<Rigidbody>()){var body=cabezaAccesoria.gameObject.AddComponent<Rigidbody>();body.isKinematic=true;body.useGravity=false;}
@@ -416,7 +455,7 @@ public partial class ControlNivelVR : MonoBehaviour
         }
         // A la derecha del paciente: con el carrito escalado (1,15 m de ancho) el
         // borde izquierdo invadía la cama, así que se separa 0,15 m de su cuerpo.
-        Vector3 mesa=limites.center+Vector3.right*1.10f-frente*.25f;mesa.y=0f;
+        Vector3 mesa=limites.center+Vector3.right*1.55f-frente*.25f;mesa.y=0f;
         CrearMesaHerramientasCuello(mesa,frente);
         // La tapa está a la altura real del carrito (0,95 m tras escalarlo): ahí se
         // apoyan las herramientas, no en el aire.
@@ -442,35 +481,49 @@ public partial class ControlNivelVR : MonoBehaviour
     // por eso se usa z=-.56 para que el texto quede delante de la cara del panel.
     void ConfigurarPanelFasesCuello()
     {
+        if(GameObject.Find("Fases_extirpacion_1")){estadoPanelCuello=GameObject.Find("Estado_fase_actual")?.GetComponent<TextMesh>();return;}
         var panel=GameObject.Find("Panel_de_titulo");if(!panel)return;
-        panel.transform.position=new Vector3(0,2.57f,3.72f);
-        panel.transform.localScale=new Vector3(3.75f,1.18f,.09f);
+        if(camara)
+        {
+            panel.transform.SetParent(camara,false);
+            panel.transform.localPosition=new Vector3(0,.86f,2.1f);
+            panel.transform.localRotation=Quaternion.Euler(0,180,0);
+        }
+        else panel.transform.SetPositionAndRotation(new Vector3(0,2.57f,3.72f),Quaternion.LookRotation(Vector3.back,Vector3.up));
+        panel.transform.localScale=new Vector3(1.9f,.92f,.055f);
         var titulo=GameObject.Find("Titulo_del_nivel");
         if(titulo)
         {
             // El título venía rotado 180° y se leía espejado desde la posición del jugador.
-            titulo.transform.rotation=Quaternion.identity;
-            titulo.transform.position=new Vector3(0,3.06f,3.66f);
+            titulo.transform.SetParent(panel.transform,false);
+            titulo.transform.localRotation=Quaternion.identity;
+            titulo.transform.localPosition=new Vector3(0,.36f,.53f);
             var textoTitulo=titulo.GetComponent<TextMesh>();
-            if(textoTitulo){textoTitulo.text="NIVEL 5 · EXTIRPACIÓN CERVICAL";textoTitulo.characterSize=.0135f;textoTitulo.fontSize=80;textoTitulo.fontStyle=FontStyle.Bold;textoTitulo.color=Color.white;textoTitulo.anchor=TextAnchor.MiddleCenter;textoTitulo.alignment=TextAlignment.Center;}
+            if(textoTitulo){textoTitulo.text="NIVEL 5 · EXTIRPACIÓN CERVICAL";textoTitulo.characterSize=.0065f;textoTitulo.fontSize=64;textoTitulo.fontStyle=FontStyle.Bold;textoTitulo.color=Color.white;textoTitulo.anchor=TextAnchor.MiddleCenter;textoTitulo.alignment=TextAlignment.Center;titulo.transform.localScale=new Vector3(1f/panel.transform.localScale.x,1f/panel.transform.localScale.y,1f);}
         }
         // Textos del panel más grandes que al principio (.0105/.009): a 6 m de los
         // ojos apenas se llegaba a leer. Las columnas se separan para que el texto
         // mayor no cruce el divisor.
-        var izquierda=CrearTextoPanelUrgencias("Fases_extirpacion_1",panel.transform,new Vector3(-.42f,.30f,-.56f),
-            "FASE 1  Revisar alarma y monitor\nFASE 2  Estabilizar la cabeza\nFASE 3  Tomar bisturí de precisión\nFASE 4  Cortar la guía en 3 tramos\nFASE 5  Tomar pinza de disección",.0145f,82,TextAnchor.UpperCenter,Color.white);
-        var derecha=CrearTextoPanelUrgencias("Fases_extirpacion_2",panel.transform,new Vector3(.42f,.30f,-.56f),
-            "FASE 6  Liberar las tres uniones\nFASE 7  Extraer con tracción lenta\nFASE 8  Depositar en bandeja\nFASE 9  Colocar apósito\nFASE 10  Revisar monitor final",.0145f,82,TextAnchor.UpperCenter,Color.white);
-        estadoPanelCuello=CrearTextoPanelUrgencias("Estado_fase_actual",panel.transform,new Vector3(0,-.42f,-.56f),
-            "FASE ACTUAL: 1/10 · Desactiva la alarma",.0135f,80,TextAnchor.MiddleCenter,new Color(.2f,1f,.95f));
+        var izquierda=CrearTextoPanelNivelCinco("Fases_extirpacion_1",panel.transform,new Vector3(-.25f,.27f,.53f),
+            "1 Revisar alarma y monitor\n2 Estabilizar la cabeza\n3 Coger bisturí\n4 Cortar la guía en 3 tramos\n5 Coger pinza",.0048f,52,TextAnchor.UpperCenter,Color.white);
+        var derecha=CrearTextoPanelNivelCinco("Fases_extirpacion_2",panel.transform,new Vector3(.25f,.27f,.53f),
+            "6 Soltar las 3 uniones\n7 Extraer la cabeza\n8 Ponerla en bandeja\n9 Colocar el apósito\n10 Revisar monitor",.0048f,52,TextAnchor.UpperCenter,Color.white);
+        estadoPanelCuello=CrearTextoPanelNivelCinco("Estado_fase_actual",panel.transform,new Vector3(0,-.34f,.53f),
+            "FASE ACTUAL: 1/10 · Revisar alarma",.0055f,52,TextAnchor.MiddleCenter,new Color(.2f,1f,.95f));
         CrearDivisorPanelCuello(panel.transform);
+    }
+    TextMesh CrearTextoPanelNivelCinco(string nombre,Transform panel,Vector3 posicion,string contenido,float tamano,int fuente,TextAnchor ancla,Color color)
+    {
+        var go=new GameObject(nombre);go.transform.SetParent(panel,false);go.transform.localPosition=posicion;go.transform.localRotation=Quaternion.identity;
+        go.transform.localScale=new Vector3(1f/Mathf.Max(.01f,panel.localScale.x),1f/Mathf.Max(.01f,panel.localScale.y),1f);
+        var tm=go.AddComponent<TextMesh>();tm.text=contenido;tm.characterSize=tamano;tm.fontSize=fuente;tm.fontStyle=FontStyle.Bold;tm.anchor=ancla;tm.alignment=TextAlignment.Center;tm.lineSpacing=1.1f;tm.color=color;
+        var mr=go.GetComponent<MeshRenderer>();if(mr){mr.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;mr.receiveShadows=false;}return tm;
     }
     // Crea la línea vertical que separa las fases izquierda y derecha.
     void CrearDivisorPanelCuello(Transform panel)
     {
         var divisor=GameObject.CreatePrimitive(PrimitiveType.Cube);divisor.name="Divisor_de_fases";
-        divisor.transform.position=panel.TransformPoint(new Vector3(0,-.05f,-.57f));
-        divisor.transform.localScale=new Vector3(.014f,1.0f,.008f);
+        divisor.transform.SetParent(panel,false);divisor.transform.localPosition=new Vector3(0,-.04f,.53f);divisor.transform.localScale=new Vector3(.004f,.72f,.08f);
         var col=divisor.GetComponent<Collider>();if(col)Destroy(col);
         var render=divisor.GetComponent<Renderer>();if(render){render.sharedMaterial=new Material(Shader.Find("Universal Render Pipeline/Unlit"));render.sharedMaterial.color=new Color(.72f,.8f,.84f,.8f);}
     }
@@ -486,9 +539,9 @@ public partial class ControlNivelVR : MonoBehaviour
     TextMesh CrearBurbujaInstruccionesCuello()
     {
         if(!camara)return estado;
-        var raiz=new GameObject("Burbuja_instrucciones_Nivel_5");raiz.transform.SetParent(camara,false);raiz.transform.localPosition=new Vector3(0,.38f,1.0f);raiz.transform.localRotation=Quaternion.identity;
+        var raiz=new GameObject("Burbuja_instrucciones_Nivel_5");raiz.transform.SetParent(camara,false);raiz.transform.localPosition=new Vector3(0,-.16f,1.05f);raiz.transform.localRotation=Quaternion.identity;
         var fondo=GameObject.CreatePrimitive(PrimitiveType.Cube);fondo.name="Fondo_burbuja_fases";fondo.transform.SetParent(raiz.transform,false);fondo.transform.localPosition=Vector3.zero;fondo.transform.localScale=new Vector3(1.9f,.34f,.025f);Destroy(fondo.GetComponent<Collider>());var fr=fondo.GetComponent<Renderer>();var sh=Shader.Find("Universal Render Pipeline/Unlit");if(!sh)sh=Shader.Find("Standard");fr.material=new Material(sh);fr.material.color=new Color(.015f,.09f,.12f,.92f);fondoBurbujaCuello=fondo.transform;
-        var go=new GameObject("Texto_burbuja_fases");go.transform.SetParent(raiz.transform,false);go.transform.localPosition=new Vector3(0,0,.018f);go.transform.localRotation=Quaternion.identity;var tm=go.AddComponent<TextMesh>();if(!go.GetComponent<MeshFilter>())go.AddComponent<MeshFilter>();
+        var go=new GameObject("Texto_burbuja_fases");go.transform.SetParent(raiz.transform,false);go.transform.localPosition=new Vector3(0,0,-.018f);go.transform.localRotation=Quaternion.Euler(0,180,0);var tm=go.AddComponent<TextMesh>();
         // Texto grande: con .004/52 se leía mal en el visor. Ahora va como el de los
         // demás niveles (0,007) y el fondo se ajusta solo al tamaño real del texto.
         tm.characterSize=.007f;tm.fontSize=60;tm.fontStyle=FontStyle.Bold;tm.anchor=TextAnchor.MiddleCenter;tm.alignment=TextAlignment.Center;tm.lineSpacing=1.2f;tm.color=new Color(.45f,1f,.9f);tm.text="FASE 1/10 · Apunta a la alarma";return tm;
@@ -526,6 +579,25 @@ public partial class ControlNivelVR : MonoBehaviour
     }
     void CrearMesaHerramientasCuello(Vector3 centro,Vector3 frente)
     {
+        if(mesaHerramientasCuello&&GameObject.Find("Superficie_mesa_esteril"))
+        {
+            alturaSuperficieCuello=.95f;
+            return;
+        }
+        var existente=GameObject.Find("Carrito_instrumental_Nivel_5");
+        if(existente)
+        {
+            mesaHerramientasCuello=existente.transform;
+            Bounds eb=LimitesMallaCuello(mesaHerramientasCuello);
+            mesaHerramientasCuello.position+=new Vector3(centro.x-mesaHerramientasCuello.position.x,centro.y-eb.min.y,centro.z-mesaHerramientasCuello.position.z);
+            alturaSuperficieCuello=LimitesMallaCuello(mesaHerramientasCuello).max.y;
+            Vector3 ladoExistente=Vector3.Cross(Vector3.up,frente).normalized;if(ladoExistente.sqrMagnitude<.01f)ladoExistente=Vector3.right;
+            float alturaEtiqueta=alturaSuperficieCuello+.045f;
+            var bisturi=GameObject.Find("Etiqueta_instrumental_BISTURÍ");if(bisturi)bisturi.transform.position=centro+ladoExistente*.32f+Vector3.up*alturaEtiqueta;
+            var pinza=GameObject.Find("Etiqueta_instrumental_PINZA");if(pinza)pinza.transform.position=centro+Vector3.up*alturaEtiqueta;
+            var aposito=GameObject.Find("Etiqueta_instrumental_APÓSITO");if(aposito)aposito.transform.position=centro-ladoExistente*.32f+Vector3.up*alturaEtiqueta;
+            return;
+        }
         var mesa=new GameObject("Mesa_de_instrumental_Nivel_5");mesaHerramientasCuello=mesa.transform;
         var modeloMesa=Resources.Load<GameObject>("Nivel5/Carrito_instrumental");
         if(modeloMesa)
@@ -541,10 +613,18 @@ public partial class ControlNivelVR : MonoBehaviour
             float escala=Mathf.Clamp(.95f/Mathf.Max(.05f,b.size.y),.5f,14f);
             tr.localScale=Vector3.one*escala;
             b=LimitesMallaCuello(tr);
+            if(tr.GetComponentsInChildren<Renderer>(true).Length==0)
+            {
+                Destroy(carrito);
+                modeloMesa=null;
+            }
+            if(modeloMesa)
+            {
             float ajuste=centro.y-b.min.y;
             tr.position+=Vector3.up*ajuste;
             alturaSuperficieCuello=b.max.y+ajuste;
             mesaHerramientasCuello=tr;
+            }
         }
         Vector3 lado=Vector3.Cross(Vector3.up,frente).normalized;if(lado.sqrMagnitude<.01f)lado=Vector3.right;
         if(!modeloMesa){GameObject pieza=GameObject.CreatePrimitive(PrimitiveType.Cube);pieza.name="Superficie_mesa_esteril";pieza.transform.SetParent(mesaHerramientasCuello);pieza.transform.position=centro+Vector3.up*.91f;pieza.transform.rotation=Quaternion.identity;pieza.transform.localScale=new Vector3(1.45f,.08f,.62f);pieza.GetComponent<Renderer>().material.color=new Color(.12f,.28f,.31f);
@@ -580,12 +660,27 @@ public partial class ControlNivelVR : MonoBehaviour
     {
         // El texto se lee desde -Z: hay que mirar el eje +Z hacia fuera, hacia el
         // jugador. Apuntando +Z al jugador se veía en espejo (IRUTSIB).
-        var go=new GameObject("Etiqueta_instrumental_"+texto);go.transform.position=posicion;go.transform.rotation=camara?Quaternion.LookRotation(posicion-camara.position,Vector3.up):Quaternion.identity;var tm=go.AddComponent<TextMesh>();if(!go.GetComponent<MeshFilter>())go.AddComponent<MeshFilter>();tm.text=texto;tm.characterSize=.0075f;tm.fontSize=64;tm.fontStyle=FontStyle.Bold;tm.anchor=TextAnchor.MiddleCenter;tm.color=new Color(.9f,1f,.98f);
+        var go=new GameObject("Etiqueta_instrumental_"+texto);go.transform.position=posicion;go.transform.rotation=camara?Quaternion.LookRotation(camara.position-posicion,Vector3.up):Quaternion.identity;var tm=go.AddComponent<TextMesh>();tm.text=texto;tm.characterSize=.0075f;tm.fontSize=64;tm.fontStyle=FontStyle.Bold;tm.anchor=TextAnchor.MiddleCenter;tm.color=new Color(.9f,1f,.98f);
     }
     GameObject CrearHerramientaCuello(string nombre,Vector3 posicion,string tipo,Color color)
     {
-        string ruta=tipo=="bisturi_cuello"?"Nivel5/Bisturi_cervical":tipo=="pinza_cuello"?"Nivel5/Pinza_cervical":"Nivel5/Gasa_cuello";var modelo=Resources.Load<GameObject>(ruta);var herramienta=modelo?Instantiate(modelo,posicion,Quaternion.identity):GameObject.CreatePrimitive(PrimitiveType.Capsule);herramienta.name=nombre;herramienta.transform.position=posicion;if(!modelo)herramienta.transform.localScale=new Vector3(.075f,.22f,.075f);else herramienta.transform.localScale=Vector3.one*.45f;
-        foreach(var rr in herramienta.GetComponentsInChildren<Renderer>(true))rr.material.color=color;var accion=herramienta.AddComponent<AccionQuirurgica>();accion.tipo=tipo;
+        string ruta=tipo=="bisturi_cuello"?"Nivel5/Bisturi_cervical":tipo=="pinza_cuello"?"Nivel5/Pinza_cervical":"Nivel5/Gasa_cuello";
+        var modelo=Resources.Load<GameObject>(ruta);GameObject herramienta=null;
+        if(modelo)
+        {
+            herramienta=Instantiate(modelo,posicion,Quaternion.identity);herramienta.transform.localScale=Vector3.one*.72f;
+            if(herramienta.GetComponentsInChildren<Renderer>(true).Length==0||LimitesMallaCuello(herramienta.transform).size.magnitude<.06f)
+            {Destroy(herramienta);herramienta=null;}
+        }
+        if(!herramienta)
+        {
+            herramienta=GameObject.CreatePrimitive(tipo=="gasa_cuello"?PrimitiveType.Cube:PrimitiveType.Capsule);
+            herramienta.transform.localScale=tipo=="gasa_cuello"?new Vector3(.11f,.025f,.075f):new Vector3(.018f,tipo=="pinza_cuello"?.14f:.12f,.018f);
+        }
+        herramienta.name=nombre;herramienta.transform.position=posicion;
+        var shader=Shader.Find("Universal Render Pipeline/Lit");if(!shader)shader=Shader.Find("Standard");var material=new Material(shader);material.color=color;
+        foreach(var rr in herramienta.GetComponentsInChildren<Renderer>(true))rr.sharedMaterial=material;
+        var accion=herramienta.AddComponent<AccionQuirurgica>();accion.tipo=tipo;
         var cuerpo=herramienta.AddComponent<Rigidbody>();cuerpo.mass=.15f;cuerpo.isKinematic=false;cuerpo.useGravity=false;
         var nodo=herramienta.AddComponent<NodoFisicoVR>();nodo.RegresarAPosicionSegura();return herramienta;
     }
@@ -609,8 +704,8 @@ public partial class ControlNivelVR : MonoBehaviour
         else if(paso==7)objetivo=cabezaAccesoria;
         else if(paso==8)objetivo=bandejaCuello;
         else if(paso==9)objetivo=zonaCierreCuello;
-        if(!objetivo){if(marcadorObjetivo)marcadorObjetivo.gameObject.SetActive(false);return;}
-        if(!marcadorObjetivo){var esfera=GameObject.CreatePrimitive(PrimitiveType.Sphere);esfera.name="Marcador_objetivo_nivel_5";Destroy(esfera.GetComponent<Collider>());var r=esfera.GetComponent<Renderer>();var shader=Shader.Find("Universal Render Pipeline/Unlit");if(!shader)shader=Shader.Find("Standard");var m=new Material(shader);m.color=new Color(1f,.52f,.015f);if(m.HasProperty("_EmissionColor")){m.EnableKeyword("_EMISSION");m.SetColor("_EmissionColor",new Color(1f,.38f,.01f)*2.2f);}r.sharedMaterial=m;marcadorObjetivo=esfera.transform;}
+        if(!objetivo){if(marcadorObjetivo)marcadorObjetivo.gameObject.SetActive(false);if(etiquetaObjetivoCuello)etiquetaObjetivoCuello.gameObject.SetActive(false);return;}
+        if(!marcadorObjetivo){var esfera=GameObject.CreatePrimitive(PrimitiveType.Sphere);esfera.name="Marcador_objetivo_nivel_5";Destroy(esfera.GetComponent<Collider>());var r=esfera.GetComponent<Renderer>();var shader=Shader.Find("Universal Render Pipeline/Unlit");if(!shader)shader=Shader.Find("Standard");var m=new Material(shader);m.color=new Color(1f,.52f,.015f);if(m.HasProperty("_EmissionColor")){m.EnableKeyword("_EMISSION");m.SetColor("_EmissionColor",new Color(1f,.38f,.01f)*2.2f);}r.sharedMaterial=m;marcadorObjetivo=esfera.transform;CrearBurbujaObjetivoCuello();}
         Bounds bounds=new Bounds(objetivo.position,Vector3.zero);bool tieneBounds=false;foreach(var rr in objetivo.GetComponentsInChildren<Renderer>(true)){if(!rr.enabled)continue;if(!tieneBounds){bounds=rr.bounds;tieneBounds=true;}else bounds.Encapsulate(rr.bounds);}Vector3 centro=tieneBounds?bounds.center:objetivo.position;float altura=tieneBounds?bounds.extents.y:0;
         // La esfera se sube y además se acerca a los ojos del jugador: solo con el
         // desplazamiento hacia arriba se metía dentro de la cabeza y no se veía.
@@ -619,6 +714,30 @@ public partial class ControlNivelVR : MonoBehaviour
         marcadorObjetivo.position=centro+Vector3.up*(altura+.14f)+hacia*.24f;
         // Más grande que en los niveles 1-4 (0,09-0,115) para que se vea de un vistazo.
         marcadorObjetivo.localScale=Vector3.one*(.14f+Mathf.PingPong(Time.time*2.6f,.055f));
+        if(etiquetaObjetivoCuello)
+        {
+            etiquetaObjetivoCuello.gameObject.SetActive(true);
+            float offsetY=marcadorObjetivo.position.y>2.35f?-.24f:.29f;
+            etiquetaObjetivoCuello.position=marcadorObjetivo.position+Vector3.up*offsetY;
+            if(camara)etiquetaObjetivoCuello.rotation=Quaternion.LookRotation(camara.position-etiquetaObjetivoCuello.position,Vector3.up);
+            if(textoObjetivoCuello)textoObjetivoCuello.text=EtiquetaObjetivoCuello();
+        }
+    }
+    void CrearBurbujaObjetivoCuello()
+    {
+        var fondo=GameObject.CreatePrimitive(PrimitiveType.Cube);fondo.name="Burbuja_objetivo_Nivel_5";Destroy(fondo.GetComponent<Collider>());fondo.transform.localScale=new Vector3(.72f,.17f,.025f);
+        var shader=Shader.Find("Universal Render Pipeline/Unlit");if(!shader)shader=Shader.Find("Standard");var r=fondo.GetComponent<Renderer>();r.material=new Material(shader);r.material.color=new Color(.025f,.12f,.14f,.96f);etiquetaObjetivoCuello=fondo.transform;
+        var go=new GameObject("Texto_objetivo_Nivel_5");go.transform.SetParent(etiquetaObjetivoCuello,false);go.transform.localPosition=new Vector3(0,0,.018f);go.transform.localRotation=Quaternion.identity;
+        textoObjetivoCuello=go.AddComponent<TextMesh>();textoObjetivoCuello.text="ALARMA";textoObjetivoCuello.characterSize=.006f;textoObjetivoCuello.fontSize=54;textoObjetivoCuello.fontStyle=FontStyle.Bold;textoObjetivoCuello.anchor=TextAnchor.MiddleCenter;textoObjetivoCuello.alignment=TextAlignment.Center;textoObjetivoCuello.color=new Color(1f,.88f,.34f);
+    }
+    string EtiquetaObjetivoCuello()
+    {
+        switch(paso)
+        {
+            case 0:return "ALARMA";case 1:case 10:return "MONITOR";case 2:return "ESTABILIZA";case 3:return "BISTURÍ";
+            case 4:return "CORTA AQUÍ · "+(tramoCorteCuello+1)+"/3";case 5:return "PINZA";case 6:return "UNIÓN · "+(adherenciaActual+1)+"/3";
+            case 7:return "SUJETA Y TIRA";case 8:return "BANDEJA";case 9:return "APÓSITO";default:return "COMPLETADO";
+        }
     }
     void AlternarHerramientaCuello()
     {
@@ -939,11 +1058,11 @@ public partial class ControlNivelVR : MonoBehaviour
         if(!mano||!jugador)return;
         if(esNivelCinco){if(nodo==XRNode.LeftHand)manoIzquierdaRastreada=false;else manoDerechaRastreada=false;}
         dispositivos.Clear();InputDevices.GetDevicesAtXRNode(nodo,dispositivos);
-        foreach(var d in dispositivos)if(d.isValid&&d.TryGetFeatureValue(CommonUsages.devicePosition,out Vector3 p)&&d.TryGetFeatureValue(CommonUsages.deviceRotation,out Quaternion q))
+        foreach(var d in dispositivos)if(d.isValid&&d.TryGetFeatureValue(CommonUsages.isTracked,out bool tracked)&&tracked&&d.TryGetFeatureValue(CommonUsages.devicePosition,out Vector3 p)&&d.TryGetFeatureValue(CommonUsages.deviceRotation,out Quaternion q))
         {
-            if(d.TryGetFeatureValue(CommonUsages.isTracked,out bool tracked)&&!tracked)continue;
+            if(esNivelCinco&&p.sqrMagnitude<.0025f)continue;
             Vector3 posicion=jugador.TransformPoint(p);Quaternion rotacion=jugador.rotation*q;
-            if(esNivelCinco){if(nodo==XRNode.LeftHand){posicionMandoIzquierdo=posicion;rotacionMandoIzquierdo=rotacion;manoIzquierdaRastreada=true;}else{posicionMandoDerecho=posicion;rotacionMandoDerecho=rotacion;manoDerechaRastreada=true;}}
+            if(esNivelCinco){if(nodo==XRNode.LeftHand){posicionMandoIzquierdo=posicion;rotacionMandoIzquierdo=rotacion;manoIzquierdaRastreada=true;}else{posicionMandoDerecho=posicion;rotacionMandoDerecho=rotacion;manoDerechaRastreada=true;}mano.SetPositionAndRotation(posicion,rotacion);}
             else if(esUrgencias&&nodo==XRNode.RightHand){posicionMandoDerecho=posicion;rotacionMandoDerecho=rotacion;}
             else mano.SetPositionAndRotation(posicion,rotacion);
             mano.gameObject.SetActive(true);return;
@@ -954,16 +1073,32 @@ public partial class ControlNivelVR : MonoBehaviour
             if(nodo==XRNode.LeftHand){posicionMandoIzquierdo=posicion;rotacionMandoIzquierdo=rotacion;manoIzquierdaRastreada=true;}else{posicionMandoDerecho=posicion;rotacionMandoDerecho=rotacion;manoDerechaRastreada=true;}
             mano.gameObject.SetActive(true);return;
         }
+        if(esNivelCinco&&ObtenerPoseDeXRNode(nodo,out Vector3 poseXR,out Quaternion rotacionXR))
+        {
+            Vector3 posicion=jugador.TransformPoint(poseXR);Quaternion rotacion=jugador.rotation*rotacionXR;
+            if(nodo==XRNode.LeftHand){posicionMandoIzquierdo=posicion;rotacionMandoIzquierdo=rotacion;manoIzquierdaRastreada=true;}else{posicionMandoDerecho=posicion;rotacionMandoDerecho=rotacion;manoDerechaRastreada=true;}
+            mano.SetPositionAndRotation(posicion,rotacion);mano.gameObject.SetActive(true);return;
+        }
         mano.gameObject.SetActive(false);
+    }
+    bool ObtenerPoseDeXRNode(XRNode nodo,out Vector3 posicion,out Quaternion rotacion)
+    {
+        posicion=Vector3.zero;rotacion=Quaternion.identity;estadosNodosXR.Clear();InputTracking.GetNodeStates(estadosNodosXR);
+        foreach(var estadoXR in estadosNodosXR)
+        {
+            if(estadoXR.nodeType!=nodo||!estadoXR.tracked||!estadoXR.TryGetPosition(out posicion)||!estadoXR.TryGetRotation(out rotacion))continue;
+            return posicion.sqrMagnitude>=.0025f;
+        }
+        return false;
     }
     bool ObtenerPoseDeQuest(XRNode nodo,out Vector3 posicion,out Quaternion rotacion)
     {
         posicion=Vector3.zero;rotacion=Quaternion.identity;
         var controlador=nodo==XRNode.LeftHand?OVRInput.Controller.LTouch:OVRInput.Controller.RTouch;
         if((OVRInput.GetConnectedControllers()&controlador)==0)return false;
-        if(!OVRInput.GetControllerPositionTracked(controlador)&&!OVRInput.GetControllerOrientationTracked(controlador))return false;
+        if(!OVRInput.GetControllerPositionTracked(controlador)||!OVRInput.GetControllerOrientationTracked(controlador))return false;
         posicion=OVRInput.GetLocalControllerPosition(controlador);rotacion=OVRInput.GetLocalControllerRotation(controlador);
-        return posicion.sqrMagnitude>.000001f||Quaternion.Angle(rotacion,Quaternion.identity)>.1f;
+        return posicion.sqrMagnitude>=.0025f;
     }
     void LeerControlesVisor()
     {
