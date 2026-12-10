@@ -5092,7 +5092,7 @@ MonoBehaviour:
   - monitor_final
   - oxigeno_final
   - camilla
-  escenaSiguiente: 
+  escenaSiguiente: Nivel_3_Preparacion
   nivelFinal: 0
 --- !u!4 &1049991374
 Transform:

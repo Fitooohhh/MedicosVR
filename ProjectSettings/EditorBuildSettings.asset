@@ -5,19 +5,19 @@ EditorBuildSettings:
   m_ObjectHideFlags: 0
   serializedVersion: 2
   m_Scenes:
-  - enabled: 1
+  - enabled: 0
     path: Assets/NivelVR/Escenas/Nivel_1_Quirofano.unity
     guid: 25a3e7ee1b3479146849c36f513ab844
   - enabled: 1
     path: Assets/NivelVR/Escenas/Nivel_2_Urgencias.unity
     guid: 6f2d85ce91257404ca711a4be02ec884
-  - enabled: 1
+  - enabled: 0
     path: Assets/NivelVR/Escenas/Nivel_3_Preparacion.unity
     guid: f8b0b55957b831645ba402e251ad70c5
-  - enabled: 1
+  - enabled: 0
     path: Assets/NivelVR/Escenas/Nivel_4_Recuperacion.unity
     guid: 3d4541ca963ed504ca859107371ea015
-  - enabled: 1
+  - enabled: 0
     path: Assets/NivelVR/Escenas/Nivel_5_Estabilizacion.unity
     guid: 4c8278342fe26c642b60a2f28503ae3d
   m_configObjects:

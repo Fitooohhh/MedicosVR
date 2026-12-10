@@ -4,7 +4,7 @@ using UnityEngine.XR;
 using System.Collections.Generic;
 
 //Recorrido, interacciones por rayo y secuencia de objetivos para los niveles
-public class ControlNivelVR : MonoBehaviour
+public partial class ControlNivelVR : MonoBehaviour
 {
     // Control de urgencias preparado para teclado, mando y Meta XR Simulator.
     // Referencias principales del jugador, cámara, manos y elementos de la escena.
@@ -33,39 +33,84 @@ public class ControlNivelVR : MonoBehaviour
     Vector3 posicionMandoDerecho;
     Quaternion rotacionMandoDerecho;
     bool modoPC;
+    bool esNivelDos;
+    Vector2 ejeNivelDos;
+    Vector3 velocidadNivelDos;
+    float cargaNivelDos;
+    float pisoNivelDos;
+    Renderer pantallaNivelDos, colchonNivelDos, torsoNivelDos, barandalNivelDos;
+    Transform monitorNivelDos;
 
     // Inicializa el nivel, detecta si la escena es de urgencias y prepara la presentación.
     void Start()
     {
         if(pechoPaciente) escalaPaciente=pechoPaciente.localScale;
         if(trazoMonitor) posicionTrazo=trazoMonitor.localPosition;
+        esNivelDos = gameObject.scene.name == "Nivel_2_Urgencias";
         esUrgencias=secuencia!=null&&secuencia.Length>=8&&secuencia[0]=="monitor"&&secuencia[1]=="oxigeno";
         if(esUrgencias)PrepararUrgencias();
-        if(SceneManager.GetActiveScene().name=="Nivel_2_Urgencias"&&!FindObjectOfType<EstiloVisualQuest>())gameObject.AddComponent<EstiloVisualQuest>();
+        if(esNivelDos&&!FindObjectOfType<EstiloVisualQuest>())gameObject.AddComponent<EstiloVisualQuest>();
         dispositivos.Clear();InputDevices.GetDevicesAtXRNode(XRNode.RightHand,dispositivos);modoPC=Application.isEditor||dispositivos.Count==0;
         ConfigurarPresentacion();
-        if(esUrgencias){ActualizarEstado("FASE 1/9 · Revisa el monitor");ActualizarMarcador();}
+        if (esNivelDos)
+        {
+            MontarPanelesNivelDos();
+            PrepararMecanicasNivelDos();
+            EstabilizarMaterialesCamillaNivelDos();
+        }
+        if(esUrgencias){ActualizarEstado(esNivelDos ? "FASE 1/11 · Revisa el monitor" : "FASE 1/9 · Revisa el monitor");ActualizarMarcador();}
         else ActualizarEstado("Objetivo 1: "+NombrePasoActual());
     }
     // Bucle principal: animaciones, entrada, movimiento, interacción y marcador.
     void Update()
     {
         tiempo+=Time.deltaTime;
-        if(pechoPaciente) pechoPaciente.localScale=escalaPaciente+new Vector3(0,0,Mathf.Sin(tiempo*1.15f)*.025f);
+        if(pechoPaciente && !esNivelDos) pechoPaciente.localScale=escalaPaciente+new Vector3(0,0,Mathf.Sin(tiempo*1.15f)*.025f);
         if(trazoMonitor) trazoMonitor.localPosition=posicionTrazo+new Vector3(Mathf.PingPong(tiempo*.85f,.24f)-.12f,0,0);
         if(lampara) lampara.localRotation=Quaternion.Euler(0,0,Mathf.Sin(tiempo*.28f)*.7f);
-        if(luzAlerta) luzAlerta.localScale=Vector3.one*(.38f+Mathf.PingPong(tiempo*1.8f,.08f));
+        if(luzAlerta && !esNivelDos) luzAlerta.localScale=Vector3.one*(.38f+Mathf.PingPong(tiempo*1.8f,.08f));
         if(esUrgencias)ActualizarRetoUrgencias();
         ActualizarMano(XRNode.LeftHand,manoIzquierda);ActualizarMano(XRNode.RightHand,manoDerecha);
+        // El simulador XR puede entregar mandos después de iniciar la escena.
+        if (esNivelDos) modoPC = !manoDerecha || !manoDerecha.gameObject.activeSelf;
         if(modoPC)ActualizarManosPC();
-        if(rayo&&manoDerecha){rayo.SetPosition(0,manoDerecha.position);rayo.SetPosition(1,manoDerecha.position+manoDerecha.forward*4f);}
+        if (!esNivelDos && rayo && manoDerecha)
+        {
+            rayo.SetPosition(0, manoDerecha.position);
+            rayo.SetPosition(1, manoDerecha.position + manoDerecha.forward * 4f);
+        }
+        ejeNivelDos = Vector2.zero;
+        giroNivelDos = 0f;
         LeerControlesVisor();
-        if(esUrgencias)LeerControlesPC();
-        if(Input.GetMouseButtonDown(0)||Input.GetKeyDown(KeyCode.Space)) Interactuar(false);
-        if(Input.GetKey(KeyCode.W)) Mover(Vector2.up); if(Input.GetKey(KeyCode.S)) Mover(Vector2.down);
-        if(Input.GetKey(KeyCode.A)) Mover(Vector2.left); if(Input.GetKey(KeyCode.D)) Mover(Vector2.right);
-        if(Input.GetKeyDown(KeyCode.LeftArrow)) jugador.Rotate(0,-30,0);
-        if(Input.GetKeyDown(KeyCode.RightArrow)) jugador.Rotate(0,30,0);
+        if(esUrgencias && (!esNivelDos || modoPC))LeerControlesPC();
+        if(!esNivelDos && (Input.GetMouseButtonDown(0)||Input.GetKeyDown(KeyCode.Space))) Interactuar(false);
+        if (esNivelDos)
+        {
+            if (modoPC) ejeNivelDos = new Vector2((Input.GetKey(KeyCode.D) ? 1 : 0) - (Input.GetKey(KeyCode.A) ? 1 : 0),
+                (Input.GetKey(KeyCode.W) ? 1 : 0) - (Input.GetKey(KeyCode.S) ? 1 : 0));
+            if (modoPC) giroNivelDos = (Input.GetKey(KeyCode.RightArrow) ? 1f : 0f) - (Input.GetKey(KeyCode.LeftArrow) ? 1f : 0f);
+            Vector3 manoLocal = jugador.InverseTransformPoint(posicionMandoDerecho);
+            Quaternion rotacionLocal = Quaternion.Inverse(jugador.rotation) * rotacionMandoDerecho;
+            GirarNivelDos(giroNivelDos, Time.deltaTime);
+            Mover(ejeNivelDos);
+            posicionMandoDerecho = jugador.TransformPoint(manoLocal);
+            rotacionMandoDerecho = jugador.rotation * rotacionLocal;
+            bool accionPulsada = gatilloMantenido || modoPC && (Input.GetMouseButton(0) ||
+                Input.GetKey(KeyCode.Space) || Input.GetKey(KeyCode.T) || Input.GetKey(KeyCode.M));
+            ActualizarCargaNivelDos(accionPulsada, Time.deltaTime);
+            ActualizarGestosNivelDos(accionPulsada || agarreDerecho, Time.deltaTime);
+            DibujarRayoNivelDos();
+        }
+        else
+        {
+            if(Input.GetKey(KeyCode.W)) Mover(Vector2.up); if(Input.GetKey(KeyCode.S)) Mover(Vector2.down);
+            if(Input.GetKey(KeyCode.A)) Mover(Vector2.left); if(Input.GetKey(KeyCode.D)) Mover(Vector2.right);
+        }
+        if (!esNivelDos)
+        {
+            if(Input.GetKeyDown(KeyCode.LeftArrow)) jugador.Rotate(0,-30,0);
+            if(Input.GetKeyDown(KeyCode.RightArrow)) jugador.Rotate(0,30,0);
+        }
         ActualizarMarcador();
     }
 
@@ -103,6 +148,7 @@ public class ControlNivelVR : MonoBehaviour
         if(!panel)panel=GameObject.Find("Panel_de_titulo");
         if(!panel)return;
         Transform p=panel.transform;
+        if (esNivelDos) p.position -= Vector3.up * .25f;
         CrearTextoPanelUrgencias("Titulo_fases_urgencias",p,new Vector3(0,.35f,-.56f),"NIVEL 2 · Papi",.0135f,72,TextAnchor.MiddleCenter,Color.white);
         CrearTextoPanelUrgencias("Fases_urgencias_1_a_6",p,new Vector3(-.255f,.16f,-.56f),"FASE 1  Revisar los signos del papi\nFASE 2  Conectar el oxígeno\nFASE 3  Ajustar el flujo\nFASE 4  Colocar los electrodos\nFASE 5  Aplicar el desfibrilador\nFASE 6  Confirmar el ritmo",.0095f,62,TextAnchor.UpperCenter,Color.white);
         CrearTextoPanelUrgencias("Fases_urgencias_7_a_11",p,new Vector3(.255f,.16f,-.56f),"FASE 7  Revisar pulso y respiración\nFASE 8  Comprobar la respuesta\nFASE 9  Revisar el monitor final\nFASE 10  Verificar el oxígeno\nFASE 11  Asegurar la camilla",.0095f,62,TextAnchor.UpperCenter,Color.white);
@@ -142,7 +188,7 @@ public class ControlNivelVR : MonoBehaviour
             // Las esferas del prototipo solo sirven como puntos físicos y no deben verse.
             mano.transform.localScale=Vector3.one;
             foreach(var render in mano.GetComponentsInChildren<Renderer>(true))render.enabled=false;
-            CrearMandoVisual(mano.transform);
+            if (!esNivelDos) CrearMandoVisual(mano.transform);
         }
     }
 
@@ -160,15 +206,18 @@ public class ControlNivelVR : MonoBehaviour
     // Lee las teclas configuradas para las pruebas de escritorio.
     void LeerControlesPC()
     {
-        if(Input.GetKeyDown(KeyCode.T)||Input.GetKeyDown(KeyCode.Space))InteraccionDirecta();
+        if (esNivelDos && Input.GetKeyDown(KeyCode.P)) AlternarModoNivelDos();
+        if (esNivelDos && Input.GetKeyDown(KeyCode.G)) AlternarGiroNivelDos();
         if(Input.GetKeyDown(KeyCode.R))SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
-        if(Input.GetKeyDown(KeyCode.U)){if(objetoAgarrado)SoltarEquipo();else IntentarTomarEquipoDirecto();}
-        if(Input.GetKeyDown(KeyCode.M))InteraccionDirecta();
+        if(Input.GetKeyDown(KeyCode.U) && (!esNivelDos || !tiempoAgotadoNivelDos)){if(objetoAgarrado)SoltarEquipo();else IntentarTomarEquipoDirecto();}
+        if (Input.GetKeyDown(KeyCode.T) || Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.M) ||
+            (esNivelDos && Input.GetMouseButtonDown(0))) InteraccionDirecta();
     }
 
     // Ejecuta la progresión del nivel cuando se interactúa con teclado o mouse.
     void InteraccionDirecta()
     {
+        if (esNivelDos) { InteractuarNivelDos(RayoNivelDos()); return; }
         if(paso==99){SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);return;}
         if(paso>=secuencia.Length){if(!string.IsNullOrEmpty(escenaSiguiente))SceneManager.LoadScene(escenaSiguiente);return;}
         if(paso==0){paso=1;if(zonaOxigeno)zonaOxigeno.gameObject.SetActive(true);ActualizarEstado("FASE 2/8 · Conecta el oxígeno");return;}
@@ -189,20 +238,77 @@ public class ControlNivelVR : MonoBehaviour
         }
     }
 
+    void ActualizarCargaNivelDos(bool pulsado, float segundos)
+    {
+        if ((paso != 1 && paso != 4) || !objetoAgarrado)
+        {
+            ActualizarDestinoEquipoNivelDos(false);
+            cargaNivelDos = 0f;
+            return;
+        }
+        Vector3 punto = paso == 1 ? new Vector3(-1.22f, pisoNivelDos + .7f, .82f) : PuntoPaletaNivelDos();
+        Vector3 posicionEquipo = objetoAgarrado.GetComponent<Rigidbody>().position;
+        Vector3 distancia = posicionEquipo - punto;
+        if (paso == 1) distancia.y = 0f;
+        float alcance = paso == 1 ? .52f : (paletasNivelDos.Count > 0 ? .29f : .82f);
+        bool alAlcance = distancia.sqrMagnitude <= alcance * alcance;
+        ActualizarDestinoEquipoNivelDos(alAlcance);
+        if (!pulsado || !alAlcance)
+        {
+            cargaNivelDos = 0f;
+            return;
+        }
+        cargaNivelDos += segundos;
+        float requerida = paso == 1 || paletasColocadasNivelDos == 0 && paletasNivelDos.Count > 1 ? .35f : 1.15f;
+        if (cargaNivelDos < requerida)
+        {
+            ActualizarEstado((paso == 1 ? "Conectando · " : "Cargando · ") + Mathf.FloorToInt(cargaNivelDos / requerida * 100f) + "%");
+            return;
+        }
+        if (paso == 4 && paletasNivelDos.Count > 0)
+        {
+            LiberarTransporteNivelDos();
+            var nodo = objetoAgarrado.GetComponent<NodoFisicoVR>();
+            nodo.ActualizarPosicionSegura(punto, Quaternion.identity);
+            paletasColocadasNivelDos++;
+        }
+        else GuardarEquipo(objetoAgarrado);
+        objetoAgarrado = null;
+        cargaNivelDos = 0f;
+        if (paso == 4 && paletasColocadasNivelDos < paletasNivelDos.Count)
+        {
+            ActualizarEstado("Paleta colocada · toma la segunda del desfibrilador");
+            return;
+        }
+        AvanzarNivelDos();
+    }
+
     // Selecciona directamente el equipo que corresponde a la fase actual.
-    void IntentarTomarEquipoDirecto(){if(paso==1&&tanqueOxigeno){TomarEquipoDirecto(tanqueOxigeno);return;}if(paso==4&&desfibrilador){TomarEquipoDirecto(desfibrilador);return;}ActualizarEstado("Ahora no necesitas agarrar un equipo");}
+    void IntentarTomarEquipoDirecto()
+    {
+        if (paso == 1 && tanqueOxigeno) { TomarEquipoDirecto(tanqueOxigeno); return; }
+        if (paso == 4 && desfibrilador) { TomarEquipoDirecto(esNivelDos ? EquipoDescargaNivelDos() : desfibrilador); return; }
+        ActualizarEstado("Ahora no necesitas agarrar un equipo");
+    }
     // Comprueba la distancia y une el equipo a la mano derecha.
     void TomarEquipoDirecto(Transform equipo)
     {
-        if(Vector3.Distance(equipo.position,camara.position)>3f){ActualizarEstado("Acércate al equipo");return;}
+        if(!equipo || Vector3.Distance(equipo.position,camara.position)>3f){ActualizarEstado("Acércate al equipo");return;}
         var nodo=equipo.GetComponent<NodoFisicoVR>();var rb=manoDerecha?manoDerecha.GetComponent<Rigidbody>():null;
-        if(nodo&&rb&&nodo.Agarrar(rb)){objetoAgarrado=equipo;ActualizarEstado("Equipo tomado · llévalo al marcador amarillo");}
+        if(nodo&&rb&&AgarrarEquipo(nodo,rb)){objetoAgarrado=equipo;ActualizarEstado("Equipo tomado · llévalo a la esfera amarilla");}
     }
 
     // Mueve la esfera amarilla hacia el objetivo correspondiente a la fase actual.
     void ActualizarMarcador()
     {
         if(!esUrgencias)return;
+        if (esNivelDos)
+        {
+            Transform objetivoNivelDos = ObjetivoNivelDos();
+            if (objetivoNivelDos) MostrarGuiaNivelDos(objetivoNivelDos, monitorNivelDos);
+            else if (marcadorObjetivo) marcadorObjetivo.gameObject.SetActive(false);
+            return;
+        }
         Transform monitor=BuscarObjetivo("monitor");
         Transform objetivo=paso==0?monitor:paso==1?(objetoAgarrado==tanqueOxigeno?zonaOxigeno:tanqueOxigeno):paso==2?zonaFlujo:paso==3?zonaElectrodos:paso==4?(objetoAgarrado==desfibrilador?zonaDescarga:desfibrilador):paso==5?monitor:paso==6?pechoPaciente:paso==7?pechoPaciente:paso==8?monitor:paso==9?zonaOxigeno:paso==10?puntoCamilla:null;
         if(!objetivo){if(marcadorObjetivo)marcadorObjetivo.gameObject.SetActive(false);return;}
@@ -221,12 +327,13 @@ public class ControlNivelVR : MonoBehaviour
     // Mueve físicamente la mano derecha del modo PC.
     void FixedUpdate()
     {
+        if (esNivelDos) ActualizarTransporteNivelDos();
         if(esUrgencias&&manoDerecha&&manoDerecha.gameObject.activeInHierarchy){var rb=manoDerecha.GetComponent<Rigidbody>();if(rb){rb.MovePosition(posicionMandoDerecho);rb.MoveRotation(rotacionMandoDerecho);}}
     }
     // Mantiene la cabeza y el jugador dentro de los límites de la habitación.
     void LateUpdate()
     {
-        if(!jugador||!camara)return;
+        if(esNivelDos||!jugador||!camara)return;
         Vector3 c=camara.position;Vector3 permitida=new Vector3(Mathf.Clamp(c.x,-3.62f,3.62f),c.y,Mathf.Clamp(c.z,-3.62f,3.62f));
         Vector3 correccion=permitida-c;if(correccion.sqrMagnitude>.000001f)jugador.position+=correccion;
     }
@@ -242,26 +349,57 @@ public class ControlNivelVR : MonoBehaviour
     {
         gatilloMantenido=false;agarreDerecho=false;
         dispositivos.Clear();InputDevices.GetDevicesAtXRNode(XRNode.RightHand,dispositivos);
-        foreach(var d in dispositivos)if(d.isValid)
+        foreach(var d in dispositivos)if(d.isValid && (!esNivelDos || !modoPC))
         {
             bool boton=false,agarre=false;float gatillo=0,agarreValor=0;
             d.TryGetFeatureValue(CommonUsages.triggerButton,out boton);d.TryGetFeatureValue(CommonUsages.trigger,out gatillo);
             d.TryGetFeatureValue(CommonUsages.gripButton,out agarre);d.TryGetFeatureValue(CommonUsages.grip,out agarreValor);
             gatilloMantenido=boton||gatillo>.55f;agarreDerecho=agarre||agarreValor>.55f;
-            if(gatilloMantenido&&!gatilloAnterior)Interactuar(true);
-            if(esUrgencias&&agarreDerecho&&!agarreAnterior)IntentarTomarEquipo();
-            if(esUrgencias&&!agarreDerecho&&agarreAnterior&&!Application.isEditor)SoltarEquipo();
+            bool inicioAgarre = agarreDerecho && !agarreAnterior;
+            if(esNivelDos&&esUrgencias&&inicioAgarre)
+            {
+                if (paso == 1 || paso == 4) IntentarTomarEquipo();
+                else if (paso == 2 || paso == 3 || paso == 10) InteraccionDirecta();
+            }
+            if(gatilloMantenido&&!gatilloAnterior && (!esNivelDos || !inicioAgarre || paso != 2 && paso != 3 && paso != 10))Interactuar(true);
+            if(!esNivelDos&&esUrgencias&&agarreDerecho&&!agarreAnterior)IntentarTomarEquipo();
+            if(esUrgencias&&!agarreDerecho&&agarreAnterior&&(esNivelDos || !Application.isEditor))SoltarEquipo();
             gatilloAnterior=gatilloMantenido;agarreAnterior=agarreDerecho;break;
         }
+        if (esNivelDos && modoPC) { gatilloAnterior = false; agarreAnterior = false; return; }
         dispositivos.Clear();InputDevices.GetDevicesAtXRNode(XRNode.LeftHand,dispositivos);
-        foreach(var d in dispositivos)if(d.isValid&&d.TryGetFeatureValue(CommonUsages.primary2DAxis,out Vector2 eje)&&eje.sqrMagnitude>.01f){Mover(eje);break;}
+        foreach(var d in dispositivos)if(d.isValid&&d.TryGetFeatureValue(CommonUsages.primary2DAxis,out Vector2 eje)&&eje.sqrMagnitude>.0225f)
+        {
+            if (esNivelDos) ejeNivelDos = eje;
+            else Mover(eje);
+            break;
+        }
         pausaGiro-=Time.deltaTime;dispositivos.Clear();InputDevices.GetDevicesAtXRNode(XRNode.RightHand,dispositivos);
-        foreach(var d in dispositivos)if(d.isValid&&d.TryGetFeatureValue(CommonUsages.primary2DAxis,out Vector2 eje)){bool gira=Mathf.Abs(eje.x)>.72f;if(gira&&!giroAnterior&&pausaGiro<=0){jugador.Rotate(0,eje.x>0?30:-30,0);pausaGiro=.25f;}giroAnterior=gira;break;}
+        foreach(var d in dispositivos)if(d.isValid&&d.TryGetFeatureValue(CommonUsages.primary2DAxis,out Vector2 eje))
+        {
+            if (esNivelDos) giroNivelDos = eje.x;
+            else
+            {
+                bool gira=Mathf.Abs(eje.x)>.72f;
+                if(gira&&!giroAnterior&&pausaGiro<=0){jugador.Rotate(0,eje.x>0?30:-30,0);pausaGiro=.25f;}
+                giroAnterior=gira;
+            }
+            break;
+        }
     }
+
     // Desplaza al jugador en relación con la orientación de la cámara.
     void Mover(Vector2 eje)
     {
         if(!jugador||!camara)return;Vector3 frente=Vector3.ProjectOnPlane(camara.forward,Vector3.up).normalized;Vector3 derecha=Vector3.ProjectOnPlane(camara.right,Vector3.up).normalized;
+        if (esNivelDos)
+        {
+            eje = Vector2.ClampMagnitude(eje, 1f);
+            Vector3 objetivo = (frente * eje.y + derecha * eje.x) * 2f;
+            velocidadNivelDos = Vector3.MoveTowards(velocidadNivelDos, objetivo, 13f * Time.deltaTime);
+            controladorJugador.Move(velocidadNivelDos * Time.deltaTime);
+            return;
+        }
         Vector3 d=(frente*eje.y+derecha*eje.x)*(Time.deltaTime*1.05f);if(controladorJugador&&controladorJugador.enabled)controladorJugador.Move(d);else jugador.position+=d;
         if(!controladorJugador)jugador.position=new Vector3(Mathf.Clamp(jugador.position.x,-3.25f,3.25f),0,Mathf.Clamp(jugador.position.z,-3.25f,3.25f));
     }
@@ -292,6 +430,7 @@ public class ControlNivelVR : MonoBehaviour
     {
         tanqueOxigeno=BuscarObjetivo("oxigeno");desfibrilador=BuscarObjetivo("desfibrilador");puntoCamilla=BuscarObjetivo("camilla");
         OcultarDuplicados("Tanque_Oxigeno",tanqueOxigeno);OcultarDuplicados("Desfibrilador",desfibrilador);
+        if (esNivelDos) PrepararEscenografiaNivelDos();
         PrepararCuerpo(tanqueOxigeno,.9f);PrepararCuerpo(desfibrilador,1.2f);PrepararMano(manoDerecha);
         FijarEquipoEnMesa(tanqueOxigeno);FijarEquipoEnMesa(desfibrilador);
         Vector3 centroCamilla=puntoCamilla?puntoCamilla.position-new Vector3(0,.92f,.08f):new Vector3(0,0,.7f);
@@ -304,6 +443,206 @@ public class ControlNivelVR : MonoBehaviour
         zonaPulso=CrearMarcaFisica("Zona_de_Pulso_y_Respiracion",centroCamilla+new Vector3(0,1.12f,.18f),new Vector3(.3f,.08f,.18f),"zona_pulso",new Color(.3f,1f,.55f)).transform;zonaPulso.gameObject.SetActive(false);
         puntoReinicio=CrearMarcaFisica("Punto_de_reinicio",new Vector3(0,1.05f,-3.25f),new Vector3(.48f,.18f,.1f),"reiniciar",Color.red).transform;
         puntoReinicio.gameObject.SetActive(false);if(puntoCamilla){var aviso=puntoCamilla.GetComponentInChildren<TextMesh>();if(aviso)aviso.text="ACERCA LA CAMILLA";}
+    }
+
+    void PrepararEscenografiaNivelDos()
+    {
+        var piso = BuscarRenderer("Piso");
+        pisoNivelDos = piso ? piso.bounds.max.y : 0f;
+        var camilla = GameObject.Find("Camilla_Emergencia");
+        var paciente = GameObject.Find("Modelo_paciente_integrado");
+        if (camilla)
+        {
+            ApoyarEnAltura(camilla.transform, pisoNivelDos);
+            colchonNivelDos = BuscarRenderer("Colchon_segmentado");
+            var colchonAnterior = BuscarRenderer("Colchon_de_emergencia");
+            if (colchonNivelDos && colchonAnterior)
+            {
+                colchonAnterior.enabled = false;
+                foreach (var colision in colchonAnterior.GetComponents<Collider>()) colision.enabled = false;
+            }
+            else if (!colchonNivelDos) colchonNivelDos = colchonAnterior;
+            if (colchonNivelDos)
+            {
+                var colchon = colchonNivelDos.bounds;
+                CrearBloqueoNivelDos("Colisión sólida de camilla", colchon, colchon.max.y);
+                foreach (var pieza in camilla.GetComponentsInChildren<MeshRenderer>())
+                {
+                    if (!pieza.name.StartsWith("Barandal_lateral")) continue;
+                    pieza.transform.RotateAround(pieza.bounds.center, camilla.transform.right, 90f);
+                    Vector3 centro = pieza.bounds.center;
+                    pieza.transform.position += new Vector3(0f, colchon.max.y + .035f - centro.y, colchon.center.z - centro.z);
+                    if (centro.x < colchon.center.x) barandalNivelDos = pieza;
+                }
+                if (paciente && LimitesVisibles(paciente.transform, out Bounds cuerpo))
+                {
+                    foreach (string nombre in new[] { "Cuerpo_del_paciente", "Cabeza_del_paciente", "Cobija" })
+                    {
+                        var prototipo = GameObject.Find(nombre);
+                        if (prototipo && !prototipo.transform.IsChildOf(paciente.transform))
+                            prototipo.SetActive(false);
+                    }
+                    if (cuerpo.size.z > colchon.size.z - .04f)
+                        paciente.transform.localScale *= (colchon.size.z - .04f) / cuerpo.size.z;
+                    LimitesVisibles(paciente.transform, out cuerpo);
+                    paciente.transform.position += new Vector3(
+                        colchon.center.x - cuerpo.center.x,
+                        colchon.max.y - cuerpo.min.y - .006f,
+                        colchon.center.z - cuerpo.center.z);
+                    torsoNivelDos = BuscarRenderer("Torso_base");
+                }
+            }
+        }
+
+        if (puntoCamilla)
+        {
+            foreach (var render in puntoCamilla.GetComponentsInChildren<Renderer>()) render.enabled = false;
+            foreach (var colision in puntoCamilla.GetComponentsInChildren<Collider>()) colision.enabled = false;
+        }
+        if (tanqueOxigeno) ApoyarEnAltura(tanqueOxigeno, pisoNivelDos);
+        if (desfibrilador)
+        {
+            const float mesa = .54f;
+            CrearMesaDeEquipo("Mesa_del_desfibrilador", desfibrilador, mesa);
+            var carcasa = desfibrilador.Find("Carcasa_desfibrilador");
+            if (carcasa && carcasa.TryGetComponent(out Renderer baseEquipo))
+            {
+                var baseVisible = baseEquipo.bounds;
+                float alto = baseVisible.min.y - mesa;
+                if (alto > .015f)
+                    CrearApoyo("Apoyo_del_desfibrilador",
+                        new Vector3(baseVisible.center.x, mesa + alto * .5f, baseVisible.center.z),
+                        new Vector3(baseVisible.size.x * .88f, alto, baseVisible.size.z * .88f));
+            }
+        }
+        var monitor = GameObject.Find("Monitor_Signos_Vitales");
+        if (monitor && LimitesVisibles(monitor.transform, out Bounds equipo))
+            CrearMesaDeEquipo("Soporte_del_monitor", monitor.transform, equipo.min.y);
+        pantallaNivelDos = BuscarRenderer("Pantalla_activa");
+        monitorNivelDos = BuscarObjetivo("monitor");
+
+        var techo = BuscarRenderer("Techo");
+        var luminaria = BuscarRenderer("Lampara_de_techo");
+        if (techo && luminaria)
+        {
+            var luz = luminaria.bounds;
+            float arriba = techo.bounds.min.y;
+            float alto = arriba - luz.max.y;
+            if (alto > .02f)
+                CrearApoyo("Anclaje_de_lampara", new Vector3(luz.center.x, arriba - alto * .5f, luz.center.z),
+                    new Vector3(.13f, alto + .02f, .13f));
+        }
+        if (luzAlerta) luzAlerta.localScale = Vector3.one * .18f;
+    }
+
+    void MontarPanelesNivelDos()
+    {
+        var pared = BuscarRenderer("Pared_del_fondo");
+        var puerta = BuscarRenderer("Puerta_de_salida");
+        if (!pared) return;
+        MontarEnPared(BuscarRenderer("Panel_de_titulo"), pared.bounds.min.z);
+        MontarEnPared(BuscarRenderer("Panel_para_continuar"), puerta ? puerta.bounds.min.z : pared.bounds.min.z);
+        MontarEnPared(luzAlerta ? luzAlerta.GetComponent<Renderer>() : null, pared.bounds.min.z);
+    }
+
+    void MontarEnPared(Renderer pieza, float paredZ)
+    {
+        if (!pieza) return;
+        var caja = pieza.bounds;
+        float fondo = paredZ - caja.max.z;
+        if (fondo <= .01f) return;
+        CrearApoyo("Montura_" + pieza.name,
+            new Vector3(caja.center.x, caja.center.y, caja.max.z + fondo * .5f),
+            new Vector3(Mathf.Min(caja.size.x * .75f, .8f), Mathf.Min(caja.size.y * .85f, .25f), fondo + .03f));
+    }
+
+    void CrearMesaDeEquipo(string nombre, Transform equipo, float altura)
+    {
+        if (altura <= pisoNivelDos + .1f || !LimitesVisibles(equipo, out Bounds caja)) return;
+        ApoyarEnAltura(equipo, altura);
+        float ancho = Mathf.Max(.55f, caja.size.x + .12f);
+        float fondo = Mathf.Max(.45f, caja.size.z + .10f);
+        CrearApoyo(nombre, new Vector3(caja.center.x, altura - .035f, caja.center.z), new Vector3(ancho, .07f, fondo), true);
+        float alto = altura - pisoNivelDos - .07f;
+        for (int x = -1; x <= 1; x += 2)
+            for (int z = -1; z <= 1; z += 2)
+                CrearApoyo(nombre + "_pata",
+                    new Vector3(caja.center.x + x * ancho * .39f, pisoNivelDos + alto * .5f, caja.center.z + z * fondo * .38f),
+                    new Vector3(.06f, alto, .06f), true);
+    }
+
+    void CrearApoyo(string nombre, Vector3 posicion, Vector3 medidas, bool colision = false)
+    {
+        var pieza = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        pieza.name = nombre;
+        pieza.transform.SetParent(transform, false);
+        pieza.transform.position = posicion;
+        pieza.transform.localScale = medidas;
+        pieza.GetComponent<Collider>().enabled = colision;
+        var referencia = BuscarRenderer("Lampara_de_techo");
+        if (referencia) pieza.GetComponent<Renderer>().sharedMaterial = referencia.sharedMaterial;
+    }
+
+    static Renderer BuscarRenderer(string nombre)
+    {
+        var objeto = GameObject.Find(nombre);
+        return objeto ? objeto.GetComponent<Renderer>() : null;
+    }
+
+    static bool LimitesVisibles(Transform objetivo, out Bounds limites)
+    {
+        limites = default;
+        bool hayMalla = false;
+        foreach (var render in objetivo.GetComponentsInChildren<Renderer>())
+        {
+            if (!render.enabled) continue;
+            if (hayMalla) limites.Encapsulate(render.bounds);
+            else { limites = render.bounds; hayMalla = true; }
+        }
+        return hayMalla;
+    }
+
+    static void ApoyarEnAltura(Transform objeto, float altura)
+    {
+        if (LimitesVisibles(objeto, out Bounds limites))
+            objeto.position += Vector3.up * (altura - limites.min.y);
+    }
+
+    void MostrarGuiaNivelDos(Transform objetivo, Transform monitor)
+    {
+        if (!marcadorObjetivo)
+        {
+            var marca = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            marca.name = "Marcador_luminoso_objetivo_urgencias";
+            marca.GetComponent<Collider>().enabled = false;
+            AplicarColor(marca, new Color(1f, .76f, .10f));
+            marcadorObjetivo = marca.transform;
+        }
+        Renderer superficie = null;
+        if (objetivo == monitor || pantallaNivelDos && objetivo == pantallaNivelDos.transform) superficie = pantallaNivelDos;
+        if (objetivo == puntoCamilla) superficie = barandalNivelDos;
+        if (objetivo == pechoPaciente || objetivo == zonaElectrodos || objetivo == zonaPulso || objetivo == zonaDescarga)
+            superficie = torsoNivelDos ? torsoNivelDos : colchonNivelDos;
+        if (objetivo == zonaFlujo || (objetivo == zonaOxigeno && paso == 9))
+            objetivo = tanqueOxigeno ? tanqueOxigeno : objetivo;
+
+        Bounds limites;
+        if (superficie) limites = superficie.bounds;
+        else if (!LimitesVisibles(objetivo, out limites))
+        {
+            var zona = objetivo.GetComponent<Collider>();
+            limites = zona && zona.enabled ? zona.bounds : new Bounds(objetivo.position, Vector3.zero);
+        }
+        bool vertical = superficie && superficie == pantallaNivelDos;
+        Vector3 posicion = vertical
+            ? new Vector3(limites.center.x, limites.center.y + .075f, limites.min.z - .006f)
+            : new Vector3(limites.center.x, limites.max.y + .006f, limites.center.z);
+        posicion += vertical ? Vector3.back * .036f : Vector3.up * .037f;
+        if (objetivo == zonaOxigeno) posicion = new Vector3(-1.22f, pisoNivelDos + .04f, .82f);
+        if (objetivo == marcaPaletaNivelDos) posicion = PuntoPaletaNivelDos() + Vector3.up * .07f;
+        marcadorObjetivo.SetPositionAndRotation(posicion, vertical ? Quaternion.Euler(90f, 0f, 0f) : Quaternion.identity);
+        marcadorObjetivo.localScale = Vector3.one * .075f;
+        marcadorObjetivo.gameObject.SetActive(true);
     }
     // Devuelve un equipo a la posición guardada en la mesa.
     void FijarEquipoEnMesa(Transform equipo){var nodo=equipo?equipo.GetComponent<NodoFisicoVR>():null;if(nodo)nodo.RegresarAPosicionSegura();}
@@ -319,6 +658,7 @@ public class ControlNivelVR : MonoBehaviour
         if(!principal)return;
         foreach(var raiz in FindObjectsOfType<Transform>())if(raiz!=principal&&raiz.name==nombre)
         {
+            if (esNivelDos) { raiz.gameObject.SetActive(false); continue; }
             foreach(var col in raiz.GetComponentsInChildren<Collider>())col.enabled=false;
             foreach(var render in raiz.GetComponentsInChildren<Renderer>())render.enabled=false;
         }
@@ -327,13 +667,35 @@ public class ControlNivelVR : MonoBehaviour
     void PrepararMano(Transform mano)
     {
         if(!mano)return;var rb=mano.GetComponent<Rigidbody>();if(!rb)rb=mano.gameObject.AddComponent<Rigidbody>();rb.isKinematic=true;rb.useGravity=false;rb.interpolation=RigidbodyInterpolation.Interpolate;rb.collisionDetectionMode=CollisionDetectionMode.ContinuousSpeculative;
+        posicionMandoDerecho = mano.position;
+        rotacionMandoDerecho = mano.rotation;
         var zona=mano.GetComponent<SphereCollider>();if(!zona)zona=mano.gameObject.AddComponent<SphereCollider>();zona.radius=.055f;zona.isTrigger=true;
     }
     // Configura la física básica de un equipo agarrable.
     void PrepararCuerpo(Transform equipo,float masa)
     {
-        if(!equipo)return;var rb=equipo.GetComponent<Rigidbody>();if(!rb)rb=equipo.gameObject.AddComponent<Rigidbody>();rb.mass=masa;rb.useGravity=true;rb.isKinematic=false;rb.interpolation=RigidbodyInterpolation.Interpolate;rb.collisionDetectionMode=CollisionDetectionMode.ContinuousDynamic;
-        foreach(var col in equipo.GetComponentsInChildren<MeshCollider>())col.convex=true;
+        if (!equipo) return;
+        foreach (var malla in equipo.GetComponentsInChildren<MeshCollider>())
+        {
+            if (!esNivelDos)
+            {
+                malla.convex = true;
+                continue;
+            }
+            malla.enabled = false;
+            if (!malla.sharedMesh || malla.GetComponent<BoxCollider>()) continue;
+            Bounds limites = malla.sharedMesh.bounds;
+            var caja = malla.gameObject.AddComponent<BoxCollider>();
+            caja.center = limites.center;
+            caja.size = limites.size;
+        }
+        var rb = equipo.GetComponent<Rigidbody>();
+        if (!rb) rb = equipo.gameObject.AddComponent<Rigidbody>();
+        rb.mass = masa;
+        rb.useGravity = !esNivelDos;
+        rb.isKinematic = esNivelDos;
+        rb.interpolation = RigidbodyInterpolation.Interpolate;
+        rb.collisionDetectionMode = esNivelDos ? CollisionDetectionMode.ContinuousSpeculative : CollisionDetectionMode.ContinuousDynamic;
         if(!equipo.GetComponentInChildren<Collider>())equipo.gameObject.AddComponent<SphereCollider>();
         if(!equipo.GetComponent<NodoFisicoVR>())equipo.gameObject.AddComponent<NodoFisicoVR>();
     }
@@ -341,11 +703,41 @@ public class ControlNivelVR : MonoBehaviour
     GameObject CrearMarcaFisica(string nombre,Vector3 posicion,Vector3 escala,string tipo,Color color)
     {
         var g=GameObject.CreatePrimitive(PrimitiveType.Cube);g.name=nombre;g.transform.position=posicion;g.transform.localScale=escala;g.GetComponent<Collider>().isTrigger=true;
-        var shader=Shader.Find("Universal Render Pipeline/Lit");if(shader)g.GetComponent<Renderer>().sharedMaterial=new Material(shader){color=color};var accion=g.AddComponent<AccionQuirurgica>();accion.tipo=tipo;return g;
+        var render = g.GetComponent<Renderer>();
+        if (esNivelDos && tipo != "reiniciar") render.enabled = false;
+        else
+        {
+            var shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (shader) render.sharedMaterial = new Material(shader) { color = color };
+        }
+        var accion=g.AddComponent<AccionQuirurgica>();accion.tipo=tipo;return g;
     }
     // Intenta tomar el tanque o desfibrilador mediante el apuntado XR.
     void IntentarTomarEquipo()
     {
+        if (esNivelDos)
+        {
+            if (tiempoAgotadoNivelDos || objetoAgarrado || (paso != 1 && paso != 4)) return;
+            Transform objetivo = paso == 1 ? tanqueOxigeno : EquipoDescargaNivelDos();
+            var nodoObjetivo = objetivo ? objetivo.GetComponent<NodoFisicoVR>() : null;
+            var mano = manoDerecha ? manoDerecha.GetComponent<Rigidbody>() : null;
+            Vector3 direccion = rotacionMandoDerecho * Vector3.forward;
+            if (!nodoObjetivo || !mano ||
+                !Physics.Raycast(posicionMandoDerecho + direccion * .07f, direccion, out RaycastHit impacto,
+                    1.35f, ~0, QueryTriggerInteraction.Ignore) || impacto.collider.attachedRigidbody != nodoObjetivo.cuerpo)
+            {
+                ActualizarEstado("Acércate y apunta al equipo que tiene la marca amarilla.");
+                return;
+            }
+            mano.position = posicionMandoDerecho;
+            mano.rotation = rotacionMandoDerecho;
+            if (AgarrarEquipo(nodoObjetivo, mano))
+            {
+                objetoAgarrado = objetivo;
+                ActualizarEstado("Equipo en mano · llévalo a la esfera amarilla y mantén el gatillo.");
+            }
+            return;
+        }
         if(modoPC){IntentarTomarEquipoDirecto();return;}
         if(paso!=1&&paso!=4||!manoDerecha)return;
         Transform equipo=paso==1?tanqueOxigeno:desfibrilador;
@@ -353,14 +745,29 @@ public class ControlNivelVR : MonoBehaviour
         if(Vector3.Distance(equipo.position,manoDerecha.position)>.72f){ActualizarEstado("Acércate al equipo antes de agarrarlo");return;}
         var nodo=equipo.GetComponent<NodoFisicoVR>();if(nodo&&nodo.Agarrar(manoDerecha.GetComponent<Rigidbody>())){objetoAgarrado=equipo;ActualizarEstado(paso==1?"Oxígeno en mano · acóplalo junto a la camilla":"Desfibrilador en mano · llévalo hasta el pecho del paciente");}
     }
+
+    bool AgarrarEquipo(NodoFisicoVR nodo, Rigidbody mano)
+    {
+        if (!esNivelDos) return nodo.Agarrar(mano);
+        PrepararTransporteNivelDos(nodo);
+        return true;
+    }
     // Suelta el equipo y lo devuelve a su posición segura.
     void SoltarEquipo()
     {
+        if (esNivelDos && objetoAgarrado)
+        {
+            LiberarTransporteNivelDos();
+            objetoAgarrado = null;
+            ActualizarEstado("Equipo soltado · puedes volver a tomarlo");
+            return;
+        }
         if(!objetoAgarrado)return;var nodo=objetoAgarrado.GetComponent<NodoFisicoVR>();if(nodo)nodo.RegresarAPosicionSegura();objetoAgarrado=null;ActualizarEstado("Equipo devuelto a su posición inicial");
     }
     // Procesa las interacciones avanzadas del Nivel 2 mediante rayo y gatillo.
     void InteractuarUrgencias(bool visor)
     {
+        if (esNivelDos) { InteraccionDirecta(); return; }
         if(visor){InteraccionDirecta();return;}
         Transform origen=visor?manoDerecha:camara;
         if(!RayoDeControl(origen,4f,out RaycastHit golpe))return;
@@ -389,6 +796,7 @@ public class ControlNivelVR : MonoBehaviour
     // Comprueba acciones continuas, como mantener el desfibrilador en la zona correcta.
     void ActualizarRetoUrgencias()
     {
+        if (esNivelDos) { ActualizarRelojNivelDos(Time.deltaTime); return; }
         if(paso<11&&paso<99)
         {
             if(paso==0)return;
@@ -404,11 +812,31 @@ public class ControlNivelVR : MonoBehaviour
         else if(paso==2)cargaDescarga=Mathf.Max(0,cargaDescarga-Time.deltaTime*.5f);
         if(tiempo-tiempoCartel>1f)
         {
-            tiempoCartel=tiempo;int restante=Mathf.CeilToInt(tiempoRescate);if(paso<11)ActualizarEstado("Tiempo "+(restante/60).ToString("00")+":"+(restante%60).ToString("00")+" · "+NombrePasoUrgencias());
+            tiempoCartel=tiempo;int restante=Mathf.CeilToInt(tiempoRescate);
+            if(paso<11)ActualizarEstado("Tiempo "+(restante/60).ToString("00")+":"+(restante%60).ToString("00")+" · "+NombrePasoUrgencias());
         }
     }
     // Congela un equipo después de colocarlo correctamente.
-    void GuardarEquipo(Transform equipo){var nodo=equipo?equipo.GetComponent<NodoFisicoVR>():null;if(nodo)nodo.GuardarEnCampo();}
+    void GuardarEquipo(Transform equipo)
+    {
+        var nodo = equipo ? equipo.GetComponent<NodoFisicoVR>() : null;
+        if (!nodo) return;
+        if (esNivelDos)
+        {
+            LiberarTransporteNivelDos();
+            nodo.RegresarAPosicionSegura();
+            if (equipo == tanqueOxigeno)
+            {
+                // El objetivo sigue en su sitio. El equipo conectado queda al lado de la camilla.
+                Vector3 sitio = nodo.cuerpo.position;
+                sitio.x = -1.22f;
+                sitio.z = .82f;
+                nodo.cuerpo.position = sitio;
+            }
+            return;
+        }
+        nodo.GuardarEnCampo();
+    }
     // Traduce el número de fase a una instrucción legible.
     string NombrePasoUrgencias(){return paso==0?"revisa signos vitales":paso==1?"conecta el oxígeno":paso==2?"ajusta el flujo":paso==3?"coloca los electrodos":paso==4?"aplica el desfibrilador":paso==5?"confirma el ritmo":paso==6?"revisa pulso y respiración":paso==7?"comprueba la respuesta":paso==8?"revisa el monitor final":paso==9?"verifica el oxígeno":paso==10?"asegura la camilla":"rescate completo";}
     // Devuelve el nombre del objetivo actual a partir del arreglo de secuencia.
