@@ -19,36 +19,35 @@ Simulación de cirugía y atención médica en realidad virtual para Meta Quest.
 
 ## Escenas principales
 
-La secuencia queda ordenada así y está incluida en Build Settings:
+- `Assets/NivelVR/Escenas/Nivel_1_Quirofano.unity`
+- `Assets/NivelVR/Escenas/Nivel_2_Urgencias.unity`
+- `Assets/NivelVR/Escenas/Nivel_3_Preparacion.unity` — control de contaminación del quirófano (10 fases)
 
-1. `Menu_Principal` → botón **JUGAR**
-2. `Nivel_1_Quirofano` → `Nivel_2_Urgencias`
-3. `Nivel_2_Urgencias` → `Nivel_3_Preparacion`
-4. `Nivel_3_Preparacion` → `Nivel_4_Recuperacion`
-5. `Nivel_4_Recuperacion` corregido → `Nivel_5_Estabilizacion`
+## Controles del Nivel 2
 
-Las escenas están en `Assets/NivelVR/Escenas/`. El menú y el nivel 4 corregido forman parte de la misma rama `nivel-4-recuperacion`, así que al clonar la rama se obtiene el recorrido completo.
+- Meta Quest o Meta XR Simulator: camina con el joystick izquierdo y gira con el derecho. Apunta al equipo de la fase y tómalo con el lateral o el gatillo derecho. Lleva el tanque por el pasillo hasta la esfera amarilla y mantén el gatillo para conectarlo. El tanque se desplaza al costado a ras del piso.
+- PC: usa `WASD` para caminar, las flechas izquierda y derecha para girar y `U` para tomar o devolver equipo. Lleva el equipo a la esfera amarilla y mantén `Espacio` o clic izquierdo para usarlo.
+- Mantén el agarre o el clic izquierdo sobre la perilla para girarla. En PC, arrastra el mouse hacia la derecha. Lleva los dos electrodos de la bandeja a sus marcas y suelta cada uno cuando su marca cambie a verde.
+- Agarra el asa y súbela para asegurar el barandal. Después pulsa **Continuar** para abrir el Nivel 3.
+- Selecciona **Práctica** o **Reto** en el cartel antes de revisar el monitor. En PC también puedes usar `P`. El reto dura 2:15. Si se agota el tiempo, el botón rojo permite reintentar la fase actual.
+- En el cartel inicial puedes elegir giro rápido, suave o en pasos de 30°. En PC puedes cambiarlo con `G`.
+- El desfibrilador permanece en su mesa. Lleva sus dos paletas a las zonas que indica el juego y confírmalas por separado. La marca cambia a verde cuando la pieza está lo bastante cerca.
+- Para probar el recorrido en una VM, usa **Medicos VR → Niveles 2 y 3 → Compilar Windows para VM**. Copia la carpeta `Builds/PruebasNivel2y3/Windows` completa.
+- Para Quest, usa **Medicos VR → Niveles 2 y 3 → Compilar APK para Quest**. El APK queda en `Builds/PruebasNivel2y3`.
 
 ## Controles del Nivel 3
 
-- Meta Quest: usa el gatillo derecho para revisar. Mantén el agarre lateral para mover un objeto y suéltalo sobre su destino. Muévete con el joystick izquierdo.
-- PC/Editor: clic izquierdo para revisar, mantén el clic derecho para mover y usa `WASD` para caminar.
+- Meta Quest: usa el gatillo derecho para interactuar. Mantén el agarre lateral para llevar un objeto y suéltalo sobre su destino. Puedes caminar con el joystick izquierdo incluso con un objeto en la mano. También puedes apuntar al piso y mantener el gatillo para caminar hacia allí.
+- PC/Editor: usa `WASD` para caminar y clic izquierdo o `Espacio` para interactuar. También puedes mantener el clic derecho para agarrar y soltar objetos.
 - Para limpiar, apunta a cada zona de la bandeja y mantén el gatillo. En PC también puedes mantener el clic izquierdo o la barra espaciadora. Cada zona cambia a verde al quedar limpia.
 - En las fases de traslado también puedes pulsar una vez el gatillo o el clic izquierdo para tomar el objeto y otra vez para soltarlo.
 - Los instrumentos usados van directo al contenedor naranja. El carrito guarda el instrumental limpio. El destino se resalta en verde cuando puedes soltar.
+- Antes de revisar el panel, puedes activar el **Reto** para cambiar la ubicación de los instrumentos contaminados.
 - Al confirmar el campo seguro, pulsa **Continuar** para pasar al Nivel 4.
 - `R` reinicia el nivel.
 
 En Play, el menú **Medicos VR → Probar Nivel 3 completo** reproduce el recorrido con rayos de prueba y registra en la consola si llega al Nivel 4.
 
-## Controles del Nivel 4
-
-- El botón **Continuar** del Nivel 3 abre Recuperación. Para probar directamente, abre `Nivel_4_Recuperacion.unity` y pulsa **Play**.
-- Meta Quest: apunta con el mando derecho y pulsa el gatillo para revisar o confirmar. En los traslados, mantén el agarre lateral y suelta sobre el destino marcado. También puedes pulsar el gatillo para tomar y volver a pulsarlo para colocar.
-- PC/Editor: clic izquierdo para revisar o confirmar. Mantén el clic derecho para mover y suelta sobre el destino, o usa dos clics izquierdos. Usa `WASD` para caminar, las flechas izquierda/derecha para girar y `R` para reiniciar.
-- Tras las diez fases, el informe muestra los objetivos completados y los intentos a corregir. **Continuar** abre el Nivel 5.
-- En Play, **Medicos VR → Probar Nivel 4 completo** recorre las fases con rayos físicos y comprueba el informe.
-
-Recuperación reutiliza la mesa quirúrgica, el paciente, el monitor y el tanque de los niveles anteriores. Los accesorios se vinculan a los modelos compartidos de `Assets/Modelos_Companero` y `Assets/Resources/Nivel3`.
+Para generar una versión independiente de prueba, usa **Medicos VR → Nivel 3 → Compilar Windows para VM** o **Compilar APK para Quest**. Las dos compilaciones empiezan en el Nivel 3 e incluyen el Nivel 4 para verificar **Continuar**. Los archivos se guardan en `Builds/PruebasNivel3`. Copia la carpeta `Windows` completa a la VM.
 
 El APK y las carpetas generadas por Unity no se guardan en Git.

@@ -24,6 +24,8 @@ EditorBuildSettings:
     path: Assets/NivelVR/Escenas/Nivel_5_Estabilizacion.unity
     guid: 4c8278342fe26c642b60a2f28503ae3d
   m_configObjects:
+    Unity.XR.Oculus.Settings: {fileID: 11400000, guid: 7ae4264c33673354cafa06155d01f126,
+      type: 2}
     com.unity.xr.management.loader_settings: {fileID: 11400000, guid: a0e7d7786ac3c7b4ea1fa90b2a291589,
       type: 2}
     com.unity.xr.openxr.settings4: {fileID: 11400000, guid: d7f2c5f192b12254096a8a7fc81cb452,

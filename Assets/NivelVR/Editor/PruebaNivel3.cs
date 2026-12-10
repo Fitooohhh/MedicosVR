@@ -53,16 +53,25 @@ static class PruebaNivel3
         var contenedor = Buscar("Contenedor_instrumentos_usados");
         var pano = Buscar("Pano_quirurgico");
         var bandeja = Buscar("Bandeja_organizadora");
+        var origenContaminado = sucios[0].transform.position;
+        Pulsar(Buscar("Selector_reto_nivel_3"));
         Pulsar(panel); Fase(1); yield return null;
+        if (Vector3.Distance(origenContaminado, sucios[0].transform.position) < .1f)
+            throw new InvalidOperationException("El reto debe cambiar la posición del instrumental contaminado.");
         foreach (var objeto in sucios)
         {
-            var marca = Buscar("Marcador_" + objeto.name);
-            Llamar("Interactuar", Apuntar(marca, objeto));
+            Llamar("Interactuar", Apuntar(objeto));
             yield return null;
         }
         Fase(2);
         Pulsar(contenedor);
         Fase(3);
+        var posicionInicial = sucios[0].transform.position;
+        Llamar("Agarrar", Apuntar(sucios[0]));
+        Llamar("Soltar", Hacia(panel.transform.position), false);
+        if (Leer<GameObject>("enMano") || !sucios[0].activeInHierarchy ||
+            Vector3.Distance(sucios[0].transform.position, posicionInicial) > .001f)
+            throw new InvalidOperationException("Soltar fuera del contenedor debe devolver el instrumento a su sitio.");
         foreach (var objeto in sucios) { Mover(objeto, contenedor); yield return null; }
         Fase(4);
         if (!pano.activeInHierarchy) throw new InvalidOperationException("El paño usado no está visible al iniciar la fase 5.");
@@ -78,6 +87,7 @@ static class PruebaNivel3
             var punto = centro;
             punto.x = Mathf.Lerp(superficie.min.x, superficie.max.x, (i + .5f) / 3f);
             Llamar("LimpiarBandeja", Hacia(punto), true, .5f);
+            if (i == 0) Llamar("LimpiarBandeja", Hacia(punto), true, 1f);
             if (i < 2 && Leer<int>("fase") != 5)
                 throw new InvalidOperationException("La limpieza terminó antes de cubrir las tres zonas.");
             yield return null;
@@ -86,7 +96,29 @@ static class PruebaNivel3
         pano = Buscar("Pano_quirurgico_limpio");
         var limpios = new[] { "Bisturi_limpio", "Tijeras_limpias", "Pinza_limpia" };
         var soportes = new[] { "Soporte_Bisturi", "Soporte_Tijeras_Quirurgicas", "Soporte_Pinza_Hemostatica" };
-        for (int i = 0; i < limpios.Length; i++) { Mover(Buscar(limpios[i]), Buscar(soportes[i])); yield return null; }
+        for (int i = 0; i < limpios.Length; i++)
+        {
+            var instrumento = Buscar(limpios[i]);
+            var soporte = Buscar(soportes[i]);
+            if (i == 0)
+            {
+                Vector3 origen = instrumento.transform.position;
+                Llamar("Agarrar", Apuntar(instrumento));
+                Llamar("Soltar", Hacia(panel.transform.position), false);
+                if (Leer<GameObject>("enMano") || Vector3.Distance(instrumento.transform.position, origen) > .001f)
+                    throw new InvalidOperationException("Un instrumento limpio fuera de su soporte debe volver al carrito.");
+                Llamar("Agarrar", Apuntar(instrumento));
+                var jugador = Leer<Transform>("jugador");
+                Vector3 antes = jugador.position;
+                Llamar("MoverJugador", Vector2.down, null, .16f);
+                if (Vector3.Distance(antes, jugador.position) < .05f || Leer<GameObject>("enMano") != instrumento)
+                    throw new InvalidOperationException("El jugador no puede caminar con el bisturí en la mano.");
+                Debug.Log("[Prueba Nivel 3] Movimiento comprobado con el bisturí en mano.");
+                Llamar("Soltar", Hacia(soporte.GetComponent<Collider>().bounds.center), false);
+            }
+            else Mover(instrumento, soporte);
+            yield return null;
+        }
         Fase(7); Pulsar(pano); Fase(8); yield return null;
         Mover(Buscar("Etiquetas_correspondientes"), pano); Fase(9); yield return null;
         Pulsar(panel); Fase(10);

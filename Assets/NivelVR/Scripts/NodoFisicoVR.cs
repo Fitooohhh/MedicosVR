@@ -78,7 +78,7 @@ public sealed class NodoFisicoVR : MonoBehaviour
 
         foreach (var malla in GetComponentsInChildren<MeshCollider>(true))
         {
-            if (!malla.sharedMesh || malla.convex) continue;
+            if (!malla.enabled || !malla.sharedMesh || malla.convex) continue;
             malla.convex = true;
         }
 
