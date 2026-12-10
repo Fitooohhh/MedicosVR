@@ -57,6 +57,7 @@ public static class ConfigurarQuest
         Debug.Log("Android listo para Meta Quest: ARM64, IL2CPP, XR automático y niveles disponibles en Build Settings.");
     }
     public static void CrearAPK(){Configurar();string salida=Path.GetFullPath("Build/Practica_Quirofano_Quest.apk");Directory.CreateDirectory(Path.GetDirectoryName(salida));var opciones=new BuildPlayerOptions{scenes=System.Array.ConvertAll(EditorBuildSettings.scenes,e=>e.path),locationPathName=salida,target=BuildTarget.Android,options=BuildOptions.None};var resultado=BuildPipeline.BuildPlayer(opciones);if(resultado.summary.result!=BuildResult.Succeeded)throw new System.Exception("No se pudo generar el APK: "+resultado.summary.result);Debug.Log("APK creado: "+salida);}
+    public static void CrearAPKNivel4(){Configurar();string salida=Path.GetFullPath("Build/Nivel4_Recuperacion_Quest.apk");Directory.CreateDirectory(Path.GetDirectoryName(salida));var opciones=new BuildPlayerOptions{scenes=new[]{"Assets/NivelVR/Escenas/Nivel_4_Recuperacion.unity"},locationPathName=salida,target=BuildTarget.Android,options=BuildOptions.None};var resultado=BuildPipeline.BuildPlayer(opciones);if(resultado.summary.result!=BuildResult.Succeeded)throw new System.Exception("No se pudo generar el APK del nivel 4: "+resultado.summary.result);Debug.Log("APK nivel 4 creado: "+salida);}
     static void CrearCarpetas(){if(!AssetDatabase.IsValidFolder("Assets/NivelVR"))AssetDatabase.CreateFolder("Assets","NivelVR");if(!AssetDatabase.IsValidFolder(Ruta))AssetDatabase.CreateFolder("Assets/NivelVR","ConfiguracionXR");}
 }
 
