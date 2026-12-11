@@ -1,16 +1,38 @@
+// Explicación general del script del juego: documenta su papel y sus operaciones para facilitar el estudio.
 using UnityEngine;
+using UnityEngine.Serialization;
 
 // Nodo para herramientas y piezas agarrables en VR
 [DisallowMultipleComponent]
 [RequireComponent(typeof(Rigidbody))]
-public sealed class NodoFisicoVR : MonoBehaviour
+public sealed class NodoFisicoVR : MonoBehaviour, IInteractuableVR
 {
     // Rigidbody principal del objeto agarrable.
-    public Rigidbody cuerpo;
+    [FormerlySerializedAs("cuerpo")]
+    [SerializeField] Rigidbody cuerpoSerializado;
+    public Rigidbody cuerpo
+    {
+        get => cuerpoSerializado;
+        set => cuerpoSerializado = value;
+    }
     [Tooltip("Crea colliders compuestos en las piezas visibles que no tengan uno propio.")]
-    public bool completarColliders = true;
+    [FormerlySerializedAs("completarColliders")]
+    [SerializeField] bool completarCollidersSerializado = true;
+    public bool completarColliders
+    {
+        get => completarCollidersSerializado;
+        set => completarCollidersSerializado = value;
+    }
     // Se puede leer desde otros scripts, pero solo esta clase puede modificarlo.
     public bool estaAgarrado { get; private set; }
+    public string Identificador => gameObject ? gameObject.name : string.Empty;
+    public bool EstaDisponible => enabled && cuerpo;
+
+    // Desactiva el objeto o estado señalado. (DesactivarCollidersAutomaticos).
+public void DesactivarCollidersAutomaticos()
+    {
+        completarColliders = false;
+    }
     // Referencia de seguimiento mientras el objeto está en una mano o en la pinza.
     // Se usa seguimiento directo para evitar que una unión física se quede anclada
     // a la mesa cuando el bisturí se toma rápidamente.
@@ -22,7 +44,8 @@ public sealed class NodoFisicoVR : MonoBehaviour
     Quaternion rotacionSegura;
 
     // Guarda la pose inicial y prepara los parámetros físicos.
-    void Awake()
+    // Crea o valida dependencias al activar el componente. (Awake).
+void Awake()
     {
         if (!cuerpo) cuerpo = GetComponent<Rigidbody>();
         posicionSegura = transform.position;
@@ -39,7 +62,8 @@ public sealed class NodoFisicoVR : MonoBehaviour
     }
 
     // Recupera herramientas que hayan caído accidentalmente debajo del escenario.
-    void FixedUpdate()
+    // Actualiza la lógica física en el ciclo fijo de Unity. (FixedUpdate).
+void FixedUpdate()
     {
         if (estaAgarrado && cuerpoConectado && cuerpo)
         {
@@ -64,7 +88,8 @@ public sealed class NodoFisicoVR : MonoBehaviour
     }
 
     // Crea colliders sencillos en las piezas visibles que no tengan uno.
-    void AsegurarCollidersCompuestos()
+    // Implementa la operación AsegurarCollidersCompuestos de este componente.
+void AsegurarCollidersCompuestos()
     {
         foreach (var filtro in GetComponentsInChildren<MeshFilter>(true))
         {
@@ -100,10 +125,12 @@ public sealed class NodoFisicoVR : MonoBehaviour
     }
 
     // Sobrecarga que usa la posición actual de la mano como punto de agarre.
-    public bool Agarrar(Rigidbody cuerpoDeMano) => Agarrar(cuerpoDeMano, cuerpoDeMano ? cuerpoDeMano.position : transform.position);
+    // Adjunta un objeto a la mano para permitir manipularlo. (Agarrar).
+public bool Agarrar(Rigidbody cuerpoDeMano) => Agarrar(cuerpoDeMano, cuerpoDeMano ? cuerpoDeMano.position : transform.position);
 
     // Une el objeto a la mano mediante seguimiento directo estable.
-    public bool Agarrar(Rigidbody cuerpoDeMano, Vector3 puntoDeAgarre)
+    // Adjunta un objeto a la mano para permitir manipularlo. (Agarrar).
+public bool Agarrar(Rigidbody cuerpoDeMano, Vector3 puntoDeAgarre)
     {
         if (!cuerpoDeMano || !cuerpo) return false;
         // Para herramientas y órganos, el punto de agarre es la propia mano.
@@ -133,7 +160,8 @@ public sealed class NodoFisicoVR : MonoBehaviour
     // Variante para herramientas cuyo mango no coincide con el pivote del
     // modelo. Permite colocar el bisturí delante de la mano y conservar esa
     // pose mientras el controlador se mueve.
-    public bool AgarrarConPose(Rigidbody cuerpoDeMano, Vector3 posicionInicial, Quaternion rotacionInicial)
+    // Adjunta un objeto a la mano para permitir manipularlo. (AgarrarConPose).
+public bool AgarrarConPose(Rigidbody cuerpoDeMano, Vector3 posicionInicial, Quaternion rotacionInicial)
     {
         if (!cuerpoDeMano || !cuerpo) return false;
         bool agarradoPorMano = !cuerpoDeMano.GetComponent<NodoFisicoVR>();
@@ -154,7 +182,8 @@ public sealed class NodoFisicoVR : MonoBehaviour
     }
 
     // Libera el objeto y reactiva gravedad y colisiones.
-    public void Soltar()
+    // Libera el objeto manipulado y restaura su comportamiento físico. (Soltar).
+public void Soltar()
     {
         cuerpoConectado = null;
         if (cuerpo)
@@ -168,7 +197,8 @@ public sealed class NodoFisicoVR : MonoBehaviour
     }
 
     // Devuelve el objeto a la pose inicial y lo deja fijo en la mesa.
-    public void RegresarAPosicionSegura()
+    // Implementa la operación RegresarAPosicionSegura de este componente.
+public void RegresarAPosicionSegura()
     {
         cuerpoConectado = null;
         estaAgarrado = false;
@@ -184,7 +214,8 @@ public sealed class NodoFisicoVR : MonoBehaviour
 
     // Actualiza la pose de retorno cuando el nivel recoloca un objeto en runtime.
     // Esto evita que una herramienta o pieza vuelva a una posición antigua de la escena.
-    public void ActualizarPosicionSegura(Vector3 posicion, Quaternion rotacion)
+    // Refresca el estado o la representación en pantalla. (ActualizarPosicionSegura).
+public void ActualizarPosicionSegura(Vector3 posicion, Quaternion rotacion)
     {
         posicionSegura = posicion;
         rotacionSegura = rotacion;
@@ -192,7 +223,8 @@ public sealed class NodoFisicoVR : MonoBehaviour
     }
 
     // Congela el objeto en su posición actual, por ejemplo sobre el paciente.
-    public void GuardarEnCampo()
+    // Implementa la operación GuardarEnCampo de este componente.
+public void GuardarEnCampo()
     {
         cuerpoConectado = null;
         estaAgarrado = false;

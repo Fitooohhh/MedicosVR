@@ -1,3 +1,4 @@
+// Explicación general del script del juego: documenta su papel y sus operaciones para facilitar el estudio.
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -15,7 +16,8 @@ public sealed partial class ControlRecuperacionNivel4
     TextMesh texto, marca, lectura;
     Material oscuro, verde, cian, blanco;
 
-    void CrearSala()
+    // Construye objetos o elementos de la escena. (CrearSala).
+void CrearSala()
     {
         var escenario = jugador.parent;
         foreach (Transform objeto in escenario)
@@ -133,7 +135,8 @@ public sealed partial class ControlRecuperacionNivel4
         rayo.sharedMaterial = cian;
     }
 
-    void ActualizarIndicador()
+    // Refresca el estado o la representación en pantalla. (ActualizarIndicador).
+void ActualizarIndicador()
     {
         bool traslado = EsTraslado();
         destinos[9].gameObject.SetActive(fase == 9);
@@ -147,7 +150,8 @@ public sealed partial class ControlRecuperacionNivel4
         if (tomado) MostrarFase();
     }
 
-    void DibujarCable(Vector3 origen, Vector3 destino, Material material)
+    // Actualiza la representación visual de la interacción. (DibujarCable).
+void DibujarCable(Vector3 origen, Vector3 destino, Material material)
     {
         var cable = new GameObject("Conexion_simulada").AddComponent<LineRenderer>();
         cable.transform.SetParent(sala, false);
@@ -157,7 +161,8 @@ public sealed partial class ControlRecuperacionNivel4
         cable.SetPositions(new[] { origen, (origen + destino) * .5f + Vector3.down * .19f, destino });
     }
 
-    Material MaterialDe(string nombre, Color color)
+    // Implementa la operación MaterialDe de este componente.
+Material MaterialDe(string nombre, Color color)
     {
         if (materiales.TryGetValue(nombre, out Material existente)) return existente;
         var material = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = nombre, color = color };
@@ -165,12 +170,14 @@ public sealed partial class ControlRecuperacionNivel4
         return material;
     }
 
-    void OnDestroy()
+    // Implementa la operación OnDestroy de este componente.
+void OnDestroy()
     {
         foreach (var material in materiales.Values) Destroy(material);
     }
 
-    static Transform Punto(string nombre, Transform padre, Vector3 posicion)
+    // Implementa la operación Punto de este componente.
+static Transform Punto(string nombre, Transform padre, Vector3 posicion)
     {
         var punto = new GameObject(nombre).transform;
         punto.SetParent(padre, false);
@@ -178,7 +185,8 @@ public sealed partial class ControlRecuperacionNivel4
         return punto;
     }
 
-    static Collider Area(Transform raiz, Vector3 centro, Vector3 tamano)
+    // Implementa la operación Area de este componente.
+static Collider Area(Transform raiz, Vector3 centro, Vector3 tamano)
     {
         var col = raiz.gameObject.AddComponent<BoxCollider>();
         col.center = centro;
@@ -187,10 +195,12 @@ public sealed partial class ControlRecuperacionNivel4
         return col;
     }
 
-    static Collider Objetivo(string nombre, Transform raiz, Vector3 posicion, Vector3 tamano) =>
+    // Implementa la operación Objetivo de este componente.
+static Collider Objetivo(string nombre, Transform raiz, Vector3 posicion, Vector3 tamano) =>
         Area(Punto(nombre, raiz, posicion), Vector3.zero, tamano);
 
-    static GameObject Caja(string nombre, Transform padre, Vector3 posicion, Vector3 tamano, Material material)
+    // Implementa la operación Caja de este componente.
+static GameObject Caja(string nombre, Transform padre, Vector3 posicion, Vector3 tamano, Material material)
     {
         var objeto = GameObject.CreatePrimitive(PrimitiveType.Cube);
         objeto.name = nombre;
@@ -203,7 +213,8 @@ public sealed partial class ControlRecuperacionNivel4
         return objeto;
     }
 
-    static TextMesh Etiqueta(string contenido, Transform padre, Vector3 posicion, float tamano)
+    // Implementa la operación Etiqueta de este componente.
+static TextMesh Etiqueta(string contenido, Transform padre, Vector3 posicion, float tamano)
     {
         var texto = Punto("Texto", padre, posicion).gameObject.AddComponent<TextMesh>();
         texto.anchor = TextAnchor.MiddleCenter;
@@ -218,7 +229,8 @@ public sealed partial class ControlRecuperacionNivel4
         return texto;
     }
 
-    Collider BotonSala(string contenido, Vector3 posicion)
+    // Implementa la operación BotonSala de este componente.
+Collider BotonSala(string contenido, Vector3 posicion)
     {
         var boton = Caja(contenido, sala, posicion, new Vector3(1.42f, .24f, .08f), verde);
         Etiqueta(contenido, sala, posicion + Vector3.back * .045f, .065f).transform.SetParent(boton.transform, true);

@@ -1,3 +1,4 @@
+// Explicación general del script del juego: documenta su papel y sus operaciones para facilitar el estudio.
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -9,7 +10,8 @@ public sealed class EstiloVisualQuest : MonoBehaviour
     MaterialPropertyBlock bloque;
 
     // Punto de entrada de la configuración visual.
-    void Awake()
+    // Crea o valida dependencias al activar el componente. (Awake).
+void Awake()
     {
         bloque = new MaterialPropertyBlock();
         ConfigurarCalidad();
@@ -19,7 +21,8 @@ public sealed class EstiloVisualQuest : MonoBehaviour
     }
 
     // Ajusta calidad, sombras y filtrado para Meta Quest.
-    void ConfigurarCalidad()
+    // Ajusta las propiedades necesarias para el componente. (ConfigurarCalidad).
+void ConfigurarCalidad()
     {
         QualitySettings.antiAliasing = 4;
         QualitySettings.anisotropicFiltering = AnisotropicFiltering.Enable;
@@ -30,7 +33,8 @@ public sealed class EstiloVisualQuest : MonoBehaviour
     }
 
     // Define los colores de la iluminación ambiental.
-    void ConfigurarAmbiente()
+    // Ajusta las propiedades necesarias para el componente. (ConfigurarAmbiente).
+void ConfigurarAmbiente()
     {
         RenderSettings.ambientMode = AmbientMode.Trilight;
         RenderSettings.ambientSkyColor = new Color(.48f, .55f, .62f);
@@ -41,7 +45,8 @@ public sealed class EstiloVisualQuest : MonoBehaviour
     }
 
     // Clasifica objetos por nombre y mejora color, metalizado, suavidad y emisión.
-    void MejorarMateriales()
+    // Implementa la operación MejorarMateriales de este componente.
+void MejorarMateriales()
     {
         foreach (var render in FindObjectsOfType<Renderer>(true))
         {
@@ -54,22 +59,34 @@ public sealed class EstiloVisualQuest : MonoBehaviour
 
             if (Contiene(nombre,"acero","metal","bisturi","pinza","hemostato","separador","instrumento"))
             { color = Color.Lerp(color,new Color(.56f,.63f,.66f),.72f);metal=.82f;suavidad=.68f; }
-            else if (Contiene(nombre,"higado")) { color=new Color(.34f,.075f,.055f);suavidad=.46f; }
-            else if (Contiene(nombre,"estomago")) { color=new Color(.66f,.29f,.31f);suavidad=.48f; }
-            else if (Contiene(nombre,"intestino","asa_intestinal")) { color=new Color(.68f,.34f,.27f);suavidad=.5f; }
-            else if (Contiene(nombre,"rinon")) { color=new Color(.38f,.075f,.085f);suavidad=.43f; }
-            else if (Contiene(nombre,"coagulo","hemorragia","sangrado")) { color=new Color(.26f,.008f,.015f);suavidad=.42f; }
-            else if (Contiene(nombre,"piel","cubierta_abdominal","paciente","pecho"))
+            // Implementa la operación if de este componente.
+else if (Contiene(nombre,"higado")) { color=new Color(.34f,.075f,.055f);suavidad=.46f; }
+            // Implementa la operación if de este componente.
+else if (Contiene(nombre,"estomago")) { color=new Color(.66f,.29f,.31f);suavidad=.48f; }
+            // Implementa la operación if de este componente.
+else if (Contiene(nombre,"intestino","asa_intestinal")) { color=new Color(.68f,.34f,.27f);suavidad=.5f; }
+            // Implementa la operación if de este componente.
+else if (Contiene(nombre,"rinon")) { color=new Color(.38f,.075f,.085f);suavidad=.43f; }
+            // Implementa la operación if de este componente.
+else if (Contiene(nombre,"coagulo","hemorragia","sangrado")) { color=new Color(.26f,.008f,.015f);suavidad=.42f; }
+            // Implementa la operación if de este componente.
+else if (Contiene(nombre,"piel","cubierta_abdominal","paciente","pecho"))
             { color=Color.Lerp(color,new Color(.66f,.43f,.34f),.55f);suavidad=.3f; }
-            else if (Contiene(nombre,"gasa","sabana","almohada")) { color=Color.Lerp(color,new Color(.88f,.93f,.94f),.7f);suavidad=.18f; }
-            else if (Contiene(nombre,"pantalla_del_monitor"))
+            // Implementa la operación if de este componente.
+else if (Contiene(nombre,"gasa","sabana","almohada")) { color=Color.Lerp(color,new Color(.88f,.93f,.94f),.7f);suavidad=.18f; }
+            // Implementa la operación if de este componente.
+else if (Contiene(nombre,"pantalla_del_monitor"))
             { color=new Color(.015f,.035f,.05f);suavidad=.72f; }
-            else if (Contiene(nombre,"trazo_ecg"))
+            // Implementa la operación if de este componente.
+else if (Contiene(nombre,"trazo_ecg"))
             { color=new Color(.02f,.65f,.34f);emision=new Color(.02f,1f,.42f)*1.8f;suavidad=.55f; }
-            else if (Contiene(nombre,"monitor"))
+            // Implementa la operación if de este componente.
+else if (Contiene(nombre,"monitor"))
             { color=new Color(.08f,.12f,.15f);suavidad=.62f; }
-            else if (Contiene(nombre,"pared","techo")) { color=Color.Lerp(color,new Color(.68f,.75f,.76f),.35f);suavidad=.16f; }
-            else if (Contiene(nombre,"piso","suelo")) { color=Color.Lerp(color,new Color(.23f,.3f,.32f),.28f);suavidad=.34f; }
+            // Implementa la operación if de este componente.
+else if (Contiene(nombre,"pared","techo")) { color=Color.Lerp(color,new Color(.68f,.75f,.76f),.35f);suavidad=.16f; }
+            // Implementa la operación if de este componente.
+else if (Contiene(nombre,"piso","suelo")) { color=Color.Lerp(color,new Color(.23f,.3f,.32f),.28f);suavidad=.34f; }
 
             render.GetPropertyBlock(bloque);
             bloque.SetColor("_BaseColor",color);bloque.SetColor("_Color",color);
@@ -80,7 +97,8 @@ public sealed class EstiloVisualQuest : MonoBehaviour
     }
 
     // Ajusta las luces existentes y añade luces de relleno.
-    void ConfigurarLuces()
+    // Ajusta las propiedades necesarias para el componente. (ConfigurarLuces).
+void ConfigurarLuces()
     {
         foreach(var luz in FindObjectsOfType<Light>(true))
         {
@@ -95,7 +113,8 @@ public sealed class EstiloVisualQuest : MonoBehaviour
     }
 
     // Crea una luz puntual auxiliar si todavía no existe.
-    void CrearLuzRelleno(string nombre,Vector3 posicion,Color color,float intensidad,float alcance)
+    // Construye objetos o elementos de la escena. (CrearLuzRelleno).
+void CrearLuzRelleno(string nombre,Vector3 posicion,Color color,float intensidad,float alcance)
     {
         if(GameObject.Find(nombre))return;
         var objeto=new GameObject(nombre);objeto.transform.position=posicion;
@@ -104,11 +123,14 @@ public sealed class EstiloVisualQuest : MonoBehaviour
     }
 
     // Comprueba si el texto contiene cualquiera de las palabras indicadas.
-    static bool Contiene(string texto,params string[] palabras){foreach(var palabra in palabras)if(texto.Contains(palabra))return true;return false;}
+    // Implementa la operación Contiene de este componente.
+static bool Contiene(string texto,params string[] palabras){foreach(var palabra in palabras)if(texto.Contains(palabra))return true;return false;}
     // Construye el camino jerárquico del objeto para clasificarlo por nombre.
-    static string Ruta(Transform t){string ruta=t.name;while(t.parent){t=t.parent;ruta=t.name+"/"+ruta;}return ruta;}
+    // Devuelve la ruta jerárquica del objeto. (Ruta).
+static string Ruta(Transform t){string ruta=t.name;while(t.parent){t=t.parent;ruta=t.name+"/"+ruta;}return ruta;}
     // Lee el color base, independientemente del nombre usado por el shader.
-    static Color ColorBase(Material material)
+    // Implementa la operación ColorBase de este componente.
+static Color ColorBase(Material material)
     {
         if(material.HasProperty("_BaseColor"))return material.GetColor("_BaseColor");
         if(material.HasProperty("_Color"))return material.GetColor("_Color");

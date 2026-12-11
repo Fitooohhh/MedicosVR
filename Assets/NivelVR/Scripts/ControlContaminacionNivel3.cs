@@ -1,3 +1,4 @@
+// Explicación general del script del juego: documenta su papel y sus operaciones para facilitar el estudio.
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
@@ -7,7 +8,7 @@ using UnityEngine.XR.OpenXR.Features.Interactions;
 
 // Mecánica completa del Nivel 3. Se instala automáticamente al abrir la escena,
 // por lo que también funciona en clones donde la escena todavía era la versión inicial.
-public sealed class ControlContaminacionNivel3 : MonoBehaviour
+public sealed class ControlContaminacionNivel3 : NivelVRBase
 {
     static readonly string[] Fases = {
         "Revisa el panel de alerta",
@@ -59,7 +60,7 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
     static readonly string[] ModelosSoportes = { "SoporteBisturi", "SoporteTijeras", "SoportePinza" };
     GameObject luzAlerta;
     int fase, identificados, separados, ordenCorrecto;
-    bool gatilloAnterior, panoCambiado, bandejaLimpia, verificado;
+    bool gatilloAnterior, botonAAnterior, botonBAnterior, panoCambiado, bandejaLimpia, verificado;
     float mensajeHasta;
     Material limpio, contaminado, amarillo, verde, oscuro, tela, plastico, papel;
     Material gomaRuedas, metalCarrito, cuerpoContenedor, tapaContenedor, bocaContenedor;
@@ -68,13 +69,15 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
     Material[] acero;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
-    static void Registrar()
+    // Registra el componente o evento para su uso posterior. (Registrar).
+static void Registrar()
     {
         SceneManager.sceneLoaded -= Instalar;
         SceneManager.sceneLoaded += Instalar;
     }
 
-    static void Instalar(Scene escena, LoadSceneMode modo)
+    // Añade o conecta la lógica requerida por la escena. (Instalar).
+static void Instalar(Scene escena, LoadSceneMode modo)
     {
         if (escena.name != "Nivel_3_Preparacion") return;
         var anterior = FindObjectOfType<ControlNivelVR>();
@@ -83,9 +86,10 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
             new GameObject("Control_contaminacion_nivel_3").AddComponent<ControlContaminacionNivel3>();
     }
 
-    void Start()
+    // Inicializa el componente y prepara sus referencias y estado inicial. (Start).
+void Start()
     {
-        var objetoCamara = GameObject.Find("Camara_VR");
+        var objetoCamara = BuscarObjetoEscena("Camara_VR")?.gameObject;
         var principal = Camera.main;
         camaraVista = objetoCamara ? objetoCamara.GetComponent<Camera>() : principal;
         camara = camaraVista ? camaraVista.transform : null;
@@ -106,10 +110,23 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
         MostrarFase();
     }
 
-    void Update()
+    // Actualiza la lógica del componente en cada frame. (Update).
+void Update()
     {
         if (!camara || !linea) return;
+        bool botonA=OVRInput.Get(OVRInput.RawButton.A),botonB=OVRInput.Get(OVRInput.RawButton.B);
+        dispositivos.Clear();InputDevices.GetDevicesAtXRNode(XRNode.RightHand,dispositivos);
+        foreach(var dispositivo in dispositivos)if(dispositivo.isValid)
+        {
+            dispositivo.TryGetFeatureValue(CommonUsages.primaryButton,out bool a);
+            dispositivo.TryGetFeatureValue(CommonUsages.secondaryButton,out bool b);
+            botonA|=a;botonB|=b;break;
+        }
+        if(jugador&&botonA&&!botonAAnterior)jugador.position+=Vector3.up*.22f;
+        if(jugador&&botonB&&!botonBAnterior)jugador.position-=Vector3.up*.22f;
+        botonAAnterior=botonA;botonBAnterior=botonB;
         AjustarAlturaXR();
+        GirarCamaraConJoystick(Time.deltaTime);
         bool clic = Input.GetMouseButtonDown(0);
         bool teclaAccion = Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.T);
         Vector3 mouse = Input.mousePosition;
@@ -130,9 +147,11 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
         bool hayMando = false;
         foreach (var d in dispositivos)
         {
-            if (!jugador || !d.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 p)
+            if (!jugador || !d.isValid ||
+                (d.TryGetFeatureValue(CommonUsages.isTracked, out bool rastreado) && !rastreado) ||
+                !d.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 p)
                 || !d.TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion q)
-                || Quaternion.Dot(q, q) < .5f) continue;
+                || p.sqrMagnitude < .0025f) continue;
             hayMando = true;
             d.TryGetFeatureValue(CommonUsages.gripButton, out bool grip);
             d.TryGetFeatureValue(CommonUsages.grip, out float fuerza);
@@ -142,7 +161,7 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
             if (!agarrePC && !agarreConMouse)
             {
                 rayoAgarre = rayoMando;
-                rotacion = jugador.rotation * q;
+                rotacion = origenXR.rotation * q;
             }
             d.TryGetFeatureValue(CommonUsages.triggerButton, out gatillo);
             if (!gatillo && d.TryGetFeatureValue(CommonUsages.trigger, out float presion))
@@ -154,11 +173,37 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
             }
             break;
         }
+        if (!hayMando && jugador &&
+            OVRInput.GetControllerPositionTracked(OVRInput.Controller.RTouch) &&
+            OVRInput.GetControllerOrientationTracked(OVRInput.Controller.RTouch))
+        {
+            var p = OVRInput.GetLocalControllerPosition(OVRInput.Controller.RTouch);
+            var q = OVRInput.GetLocalControllerRotation(OVRInput.Controller.RTouch);
+            if (p.sqrMagnitude >= .0025f)
+            {
+                hayMando = true;
+                rayoXR = RayoDeMando(p, q);
+                rayoAgarre = rayoXR;
+                rotacion = origenXR.rotation * q;
+                agarre |= OVRInput.Get(OVRInput.RawButton.RHandTrigger);
+                gatillo = OVRInput.Get(OVRInput.RawButton.RIndexTrigger);
+                if (!clic && !teclaAccion && gatillo && !gatilloAnterior)
+                { ray = rayoXR; punteriaMouse = false; }
+            }
+        }
+        if (hayMando)
+        {
+            gatillo |= OVRInput.Get(OVRInput.RawButton.RIndexTrigger) ||
+                OVRInput.Get(OVRInput.RawAxis1D.RIndexTrigger) > .35f;
+            if (!agarreConMouse) agarre |= OVRInput.Get(OVRInput.RawButton.RHandTrigger) ||
+                OVRInput.Get(OVRInput.RawAxis1D.RHandTrigger) > .35f;
+            if (!clic && !teclaAccion && gatillo && !gatilloAnterior)
+            { ray = rayoXR; punteriaMouse = false; }
+        }
         bool usarMouse = !hayMando || punteriaMouse || agarreConMouse;
         var rayoMovimiento = usarMouse ? rayoMouse : rayoXR;
         bool activarMovimiento = usarMouse ? Input.GetMouseButton(0) : gatillo;
-        bool apuntaAlPiso = Physics.Raycast(rayoMovimiento, out RaycastHit piso, 8f,
-            Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) && EsPisoDeMovimiento(piso);
+        bool apuntaAlPiso = BuscarImpactoRayo(rayoMovimiento, out RaycastHit piso) && EsPisoDeMovimiento(piso);
         bool caminarPorPiso = activarMovimiento && apuntaAlPiso;
         linea.enabled = !usarMouse;
         MostrarPunteria(usarMouse ? rayoMouse : rayoXR, !usarMouse);
@@ -179,7 +224,8 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
                 agarrePorPulsacion = false;
                 agarreConMouse = false;
             }
-            else if (!enMano)
+            // Implementa la operación if de este componente.
+else if (!enMano)
             {
                 Agarrar(ray);
                 agarrePorPulsacion = enMano != null;
@@ -214,10 +260,10 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
         if (mensajeHasta > 0 && Time.time > mensajeHasta) { mensajeHasta = 0; MostrarFase(); }
     }
 
-    void MostrarPunteria(Ray ray, bool mostrarLinea)
+    // Presenta información o activa la visualización indicada. (MostrarPunteria).
+void MostrarPunteria(Ray ray, bool mostrarLinea)
     {
-        bool impacto = Physics.Raycast(ray, out RaycastHit golpe, 8f, Physics.DefaultRaycastLayers,
-            QueryTriggerInteraction.Ignore);
+        bool impacto = BuscarImpactoRayo(ray, out RaycastHit golpe);
         if (mostrarLinea)
         {
             linea.SetPosition(0, ray.origin);
@@ -237,9 +283,11 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
         puntoRayo.GetComponent<Renderer>().sharedMaterial = valido || puedeSoltar || destinoDeMovimiento ? verde : amarillo;
     }
 
-    bool EsFaseDeAgarre() => fase == 3 || fase == 4 || fase == 6 || fase == 8;
+    // Devuelve si el objeto o estado satisface la condición indicada. (EsFaseDeAgarre).
+bool EsFaseDeAgarre() => fase == 3 || fase == 4 || fase == 6 || fase == 8;
 
-    void AjustarAlturaXR()
+    // Corrige los valores para alcanzar el resultado deseado. (AjustarAlturaXR).
+void AjustarAlturaXR()
     {
         if (!origenXR) return;
         if (subsistemaXR == null || !subsistemaXR.running)
@@ -257,7 +305,33 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
         origenXR.localPosition = Vector3.up * ajuste;
     }
 
-    void ActualizarMarcaObjetivo()
+    // Rota la cámara, jugador u objeto. (GirarCamaraConJoystick).
+void GirarCamaraConJoystick(float segundos)
+    {
+        if (!origenXR) return;
+        Vector2 eje = OVRInput.Get(OVRInput.RawAxis2D.RThumbstick);
+        if (eje.sqrMagnitude < .01f)
+        {
+            dispositivos.Clear();
+            InputDevices.GetDevicesAtXRNode(XRNode.RightHand, dispositivos);
+            foreach (var mando in dispositivos)
+                if (mando.isValid && mando.TryGetFeatureValue(CommonUsages.primary2DAxis, out Vector2 xr))
+                { eje = xr; break; }
+        }
+        if (Application.isEditor && eje.sqrMagnitude < .01f)
+            eje.x = (Input.GetKey(KeyCode.RightArrow) ? 1f : 0f) - (Input.GetKey(KeyCode.LeftArrow) ? 1f : 0f);
+        if (Mathf.Abs(eje.x) < .12f) eje.x = 0f;
+        float angulo = eje.x * 55f * segundos;
+        if (Mathf.Abs(angulo) < .0001f || !jugador) return;
+        Quaternion giro = Quaternion.AngleAxis(angulo, Vector3.up);
+        Vector3 pivote = camara.position;
+        Vector3 compensacion = pivote + giro * (jugador.position - pivote) - jugador.position;
+        jugador.rotation = giro * jugador.rotation;
+        if (cuerpoJugador && compensacion.sqrMagnitude > .000001f) cuerpoJugador.Move(compensacion);
+    }
+
+    // Refresca el estado o la representación en pantalla. (ActualizarMarcaObjetivo).
+void ActualizarMarcaObjetivo()
     {
         Transform destino = null;
         switch (fase)
@@ -294,29 +368,40 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
         marcaObjetivo.rotation = panel ? Quaternion.Euler(90f, 0f, 0f) : Quaternion.identity;
     }
 
-    Transform SiguienteContaminado(System.Predicate<GameObject> criterio)
+    // Implementa la operación SiguienteContaminado de este componente.
+Transform SiguienteContaminado(System.Predicate<GameObject> criterio)
     {
         var objetivo = contaminados.Find(criterio);
         return objetivo ? objetivo.transform : null;
     }
 
-    Ray RayoDeMando(Vector3 posicion, Quaternion rotacion)
+    // Implementa la operación RayoDeMando de este componente.
+Ray RayoDeMando(Vector3 posicion, Quaternion rotacion)
     {
-        foreach (var dispositivo in UnityEngine.InputSystem.InputSystem.devices)
-        {
-            if (!(dispositivo is OculusTouchControllerProfile.OculusTouchController mando)
-                || !mando.usages.Contains(UnityEngine.InputSystem.CommonUsages.RightHand)) continue;
-            var apuntado = mando.pointer.ReadValue();
-            const InputTrackingState necesaria = InputTrackingState.Position | InputTrackingState.Rotation;
-            if (!apuntado.isTracked || (apuntado.trackingState & necesaria) != necesaria) continue;
-            posicion = apuntado.position;
-            rotacion = apuntado.rotation;
-            break;
-        }
-        return new Ray(origenXR.TransformPoint(posicion), origenXR.rotation * rotacion * Vector3.forward);
+        Vector3 direccion = origenXR.rotation * rotacion * Vector3.forward;
+        return new Ray(origenXR.TransformPoint(posicion) + direccion * .07f, direccion);
     }
 
-    bool EsObjetivoActual(GameObject objeto)
+    // Localiza un objeto o componente. (BuscarImpactoRayo).
+bool BuscarImpactoRayo(Ray rayo, out RaycastHit impacto)
+    {
+        impacto = default(RaycastHit);
+        var golpes = Physics.RaycastAll(rayo, 8f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        System.Array.Sort(golpes, (a, b) => a.distance.CompareTo(b.distance));
+        bool hayImpacto = false;
+        foreach (var golpe in golpes)
+        {
+            if (jugador && golpe.collider.transform.IsChildOf(jugador)) continue;
+            if (enMano && golpe.collider.transform.IsChildOf(enMano.transform)) continue;
+            if (!hayImpacto) { impacto = golpe; hayImpacto = true; }
+            if (EsObjetivoActual(ObjetoDeMarca(golpe.collider.gameObject)))
+            { impacto = golpe; return true; }
+        }
+        return hayImpacto;
+    }
+
+    // Devuelve si el objeto o estado satisface la condición indicada. (EsObjetivoActual).
+bool EsObjetivoActual(GameObject objeto)
     {
         switch (fase)
         {
@@ -335,7 +420,8 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
         }
     }
 
-    void CrearMateriales()
+    // Construye objetos o elementos de la escena. (CrearMateriales).
+void CrearMateriales()
     {
         limpio = NuevoMaterial("Instrumental limpio", new Color(.58f, .7f, .74f));
         contaminado = NuevoMaterial("Contaminación", new Color(1f, .12f, .03f));
@@ -377,7 +463,8 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
         }
     }
 
-    Material Acabado(string nombre, float r, float g, float b, float brillo, float metal = 0f)
+    // Implementa la operación Acabado de este componente.
+Material Acabado(string nombre, float r, float g, float b, float brillo, float metal = 0f)
     {
         var material = NuevoMaterial(nombre, new Color(r, g, b));
         material.SetFloat("_Smoothness", brillo);
@@ -385,15 +472,18 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
         return material;
     }
 
-    Material NuevoMaterial(string nombre, Color color)
+    // Implementa la operación NuevoMaterial de este componente.
+Material NuevoMaterial(string nombre, Color color)
     {
         var shader = Shader.Find("Universal Render Pipeline/Lit"); if (!shader) shader = Shader.Find("Standard");
         var material = new Material(shader); material.name = nombre; material.color = color;
         if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", color); return material;
     }
 
-    void PrepararEscenario()
+    // Configura los objetos antes de iniciar la mecánica. (PrepararEscenario).
+void PrepararEscenario()
     {
+        CompletarParedDeEntrada();
         modelos = new GameObject[Modelos.Length];
         for (int i = 0; i < modelos.Length; i++) modelos[i] = GameObject.Find(Modelos[i]);
         foreach (var objeto in FindObjectsOfType<Transform>())
@@ -415,9 +505,11 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
         linea = gameObject.AddComponent<LineRenderer>();
         linea.useWorldSpace = true;
         linea.positionCount = 2;
-        linea.startWidth = .009f;
-        linea.endWidth = .003f;
-        linea.material = amarillo;
+        linea.startWidth = .012f;
+        linea.endWidth = .004f;
+        var shaderRayo = Shader.Find("Sprites/Default");
+        if (!shaderRayo) shaderRayo = Shader.Find("Universal Render Pipeline/Unlit");
+        linea.material = new Material(shaderRayo) { color = new Color(.12f, .9f, 1f, .9f) };
         linea.enabled = false;
         contorno = new GameObject("Contorno_interactivo").AddComponent<LineRenderer>();
         contorno.transform.SetParent(transform);
@@ -500,14 +592,41 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
         botonContinuar.SetActive(false);
     }
 
-    void Rotulo(string texto, Vector3 posicion)
+    // Marca la operación indicada como completada. (CompletarParedDeEntrada).
+void CompletarParedDeEntrada()
+    {
+        var pared = GameObject.Find("Pared_de_entrada")?.GetComponent<Renderer>();
+        var piso = GameObject.Find("Piso")?.GetComponent<Renderer>();
+        if (!pared || !piso || GameObject.Find("Pared_entrada_lateral_izquierda")) return;
+        Bounds muro = pared.bounds;
+        Bounds sala = piso.bounds;
+        CrearTramoPared("Pared_entrada_lateral_izquierda", sala.min.x, muro.min.x, muro, pared);
+        CrearTramoPared("Pared_entrada_lateral_derecha", muro.max.x, sala.max.x, muro, pared);
+    }
+
+    // Construye objetos o elementos de la escena. (CrearTramoPared).
+void CrearTramoPared(string nombre, float bordeIzquierdo, float bordeDerecho, Bounds muro, Renderer referencia)
+    {
+        float ancho = bordeDerecho - bordeIzquierdo;
+        if (ancho <= .01f) return;
+        var tramo = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        tramo.name = nombre;
+        tramo.transform.SetParent(referencia.transform.parent, true);
+        tramo.transform.position = new Vector3((bordeIzquierdo + bordeDerecho) * .5f, muro.center.y, muro.center.z);
+        tramo.transform.localScale = new Vector3(ancho + .04f, muro.size.y, muro.size.z);
+        tramo.GetComponent<Renderer>().sharedMaterial = referencia.sharedMaterial;
+    }
+
+    // Implementa la operación Rotulo de este componente.
+void Rotulo(string texto, Vector3 posicion)
     {
         var placa = CrearCaja("Placa_" + texto, estacion, posicion, new Vector3(.60f, .10f, .014f), oscuro);
         placa.GetComponent<Collider>().enabled = false;
         CrearTexto(texto, posicion - Vector3.forward * .009f, .011f, Color.white, TextAnchor.MiddleCenter);
     }
 
-    void PrepararEstante()
+    // Configura los objetos antes de iniciar la mecánica. (PrepararEstante).
+void PrepararEstante()
     {
         var estante = carrito.GetComponentsInChildren<MeshRenderer>()
             .Where(malla => malla.name.StartsWith("Estante"))
@@ -520,7 +639,8 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
         caja.center = new Vector3(0f, (alto - 1f) * .5f, 0f);
     }
 
-    void PrepararCamilla()
+    // Configura los objetos antes de iniciar la mecánica. (PrepararCamilla).
+void PrepararCamilla()
     {
         var camilla = GameObject.Find("Camilla_del_nivel_3");
         var paciente = GameObject.Find("Modelo_paciente_integrado");
@@ -555,7 +675,8 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
         limite.GetComponent<Renderer>().enabled = false;
     }
 
-    static Bounds LimitesVisibles(GameObject objeto)
+    // Implementa la operación LimitesVisibles de este componente.
+static Bounds LimitesVisibles(GameObject objeto)
     {
         var partes = objeto.GetComponentsInChildren<Renderer>();
         var limites = new Bounds(objeto.transform.position, Vector3.zero);
@@ -570,7 +691,8 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
         return limites;
     }
 
-    void CrearInstrumento(string nombre, Vector3 posicion, Vector3 escala)
+    // Construye objetos o elementos de la escena. (CrearInstrumento).
+void CrearInstrumento(string nombre, Vector3 posicion, Vector3 escala)
     {
         var g = CrearModelo(nombre, contaminados.Count, posicion, escala, acero[contaminados.Count]);
         Apoyar(g, posicion, Tope(pano));
@@ -581,7 +703,8 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
         marcadores.Add(marca);
     }
 
-    void Interactuar(Ray rayo)
+    // Procesa la acción del jugador sobre los objetivos. (Interactuar).
+void Interactuar(Ray rayo)
     {
         GameObject objetivo = LanzarRayo(rayo);
         if (fase == 0)
@@ -622,7 +745,8 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
         if (fase == 9) { if (objetivo && objetivo.name.Contains("Panel_alerta")) Completar(); else Mensaje("Confirma el estado en el panel"); }
     }
 
-    Vector2 LeerDireccionMovimiento()
+    // Lee datos o entradas del sistema. (LeerDireccionMovimiento).
+Vector2 LeerDireccionMovimiento()
     {
         var entrada = Vector2.zero;
         if (Input.GetKey(KeyCode.W)) entrada.y++;
@@ -639,7 +763,8 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
         return Vector2.zero;
     }
 
-    void MoverJugador(Vector2 entrada, Vector3? puntoPiso, float segundos)
+    // Desplaza el jugador u objeto según la entrada recibida. (MoverJugador).
+void MoverJugador(Vector2 entrada, Vector3? puntoPiso, float segundos)
     {
         if (!jugador) return;
         if (entrada.sqrMagnitude > 0f)
@@ -652,10 +777,12 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
         if (puntoPiso.HasValue) MoverHacia(puntoPiso.Value, segundos);
     }
 
-    bool EsPisoDeMovimiento(RaycastHit golpe) => jugador
+    // Devuelve si el objeto o estado satisface la condición indicada. (EsPisoDeMovimiento).
+bool EsPisoDeMovimiento(RaycastHit golpe) => jugador
         && golpe.collider.name == "Piso" && golpe.normal.y >= .72f;
 
-    void MoverHacia(Vector3 destino, float segundos)
+    // Desplaza el jugador u objeto según la entrada recibida. (MoverHacia).
+void MoverHacia(Vector3 destino, float segundos)
     {
         destino.x = Mathf.Clamp(destino.x, -3.3f, 3.3f);
         destino.z = Mathf.Clamp(destino.z, -3.55f, 3.35f);
@@ -666,7 +793,8 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
         else jugador.position += desplazamiento;
     }
 
-    void PrepararZonasLimpieza()
+    // Configura los objetos antes de iniciar la mecánica. (PrepararZonasLimpieza).
+void PrepararZonasLimpieza()
     {
         Bounds superficie = bandeja.GetComponent<Collider>().bounds;
         for (int i = 0; i < zonasLimpieza.Length; i++)
@@ -682,7 +810,8 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
         MostrarLimpieza(0);
     }
 
-    void LimpiarBandeja(Ray ray, bool pulsado, float segundos)
+    // Retira o reinicia los datos temporales. (LimpiarBandeja).
+void LimpiarBandeja(Ray ray, bool pulsado, float segundos)
     {
         var superficie = bandeja.GetComponent<Collider>();
         if (!pulsado || !superficie.Raycast(ray, out RaycastHit golpe, 8f) || golpe.normal.y < .7f) return;
@@ -709,13 +838,15 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
         Avanzar();
     }
 
-    void MostrarLimpieza(int completas)
+    // Presenta información o activa la visualización indicada. (MostrarLimpieza).
+void MostrarLimpieza(int completas)
     {
         int porcentaje = Mathf.RoundToInt(limpieza.Sum() * 100f / (limpieza.Length * SegundosPorZona));
         estado.text = $"FASE 6/10 · LIMPIEZA\nMantén el gatillo · {completas}/{limpieza.Length} · {porcentaje}%";
     }
 
-    void Agarrar(Ray ray)
+    // Adjunta un objeto a la mano para permitir manipularlo. (Agarrar).
+void Agarrar(Ray ray)
     {
         var objeto = LanzarRayo(ray);
         if (fase == 6 && !SePuedeAgarrar(objeto) &&
@@ -747,13 +878,15 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
         objeto.GetComponent<Collider>().enabled = false;
     }
 
-    bool SePuedeAgarrar(GameObject objeto) => objeto && (
+    // Implementa la operación SePuedeAgarrar de este componente.
+bool SePuedeAgarrar(GameObject objeto) => objeto && (
         fase == 3 && EsContaminado(objeto)
         || fase == 4 && objeto == pano.gameObject
         || fase == 6 && objeto.name == NombreOrden(ordenCorrecto)
         || fase == 8 && objeto == etiqueta);
 
-    bool Sobre(Ray ray, Transform destino, bool vr)
+    // Implementa la operación Sobre de este componente.
+bool Sobre(Ray ray, Transform destino, bool vr)
     {
         if (destino.GetComponent<Collider>().Raycast(ray, out _, 8f)) return true;
         if (!vr) return false;
@@ -762,7 +895,8 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
         return zona.Contains(enMano.transform.position);
     }
 
-    Transform DestinoDeColocacion()
+    // Implementa la operación DestinoDeColocacion de este componente.
+Transform DestinoDeColocacion()
     {
         switch (fase)
         {
@@ -774,7 +908,8 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
         }
     }
 
-    void DibujarContorno(Transform destino, bool listo)
+    // Actualiza la representación visual de la interacción. (DibujarContorno).
+void DibujarContorno(Transform destino, bool listo)
     {
         contorno.enabled = destino != null;
         if (!destino) return;
@@ -793,7 +928,8 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
         contorno.SetPosition(3, new Vector3(min.x, max.y, z));
     }
 
-    void Soltar(Ray ray, bool vr)
+    // Libera el objeto manipulado y restaura su comportamiento físico. (Soltar).
+void Soltar(Ray ray, bool vr)
     {
         var objeto = enMano;
         bool colocado = false;
@@ -849,20 +985,22 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
         enMano = null;
     }
 
-    GameObject LanzarRayo(Ray rayo)
+    // Ejecuta la acción o consulta indicada. (LanzarRayo).
+GameObject LanzarRayo(Ray rayo)
     {
-        return Physics.Raycast(rayo, out RaycastHit golpe, 8f, Physics.DefaultRaycastLayers,
-            QueryTriggerInteraction.Ignore) ? ObjetoDeMarca(golpe.collider.gameObject) : null;
+        return BuscarImpactoRayo(rayo, out RaycastHit golpe) ? ObjetoDeMarca(golpe.collider.gameObject) : null;
     }
 
-    GameObject ObjetoDeMarca(GameObject objeto)
+    // Implementa la operación ObjetoDeMarca de este componente.
+GameObject ObjetoDeMarca(GameObject objeto)
     {
         if (fase != 1 && fase != 3) return objeto;
         int indice = marcadores.IndexOf(objeto);
         return indice >= 0 ? contaminados[indice] : objeto;
     }
 
-    GameObject CrearModelo(string nombre, int indice, Vector3 posicion, Vector3 escala, Material material)
+    // Construye objetos o elementos de la escena. (CrearModelo).
+GameObject CrearModelo(string nombre, int indice, Vector3 posicion, Vector3 escala, Material material)
     {
         escala *= .58f;
         if (!modelos[indice] || modelos[indice].GetComponentsInChildren<MeshRenderer>(true).Length == 0)
@@ -892,11 +1030,14 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
         return objetivo;
     }
 
-    Vector3 Puesto(int i) => new Vector3(-1.13f + i * .58f, 1.04f, -.44f);
+    // Implementa la operación Puesto de este componente.
+Vector3 Puesto(int i) => new Vector3(-1.13f + i * .58f, 1.04f, -.44f);
 
-    static float Tope(Transform superficie) => superficie.position.y + superficie.lossyScale.y * .5f;
+    // Implementa la operación Tope de este componente.
+static float Tope(Transform superficie) => superficie.position.y + superficie.lossyScale.y * .5f;
 
-    static void Apoyar(GameObject objeto, Vector3 posicion, float altura)
+    // Implementa la operación Apoyar de este componente.
+static void Apoyar(GameObject objeto, Vector3 posicion, float altura)
     {
         objeto.transform.position = posicion;
         float baseVisible = float.PositiveInfinity;
@@ -906,7 +1047,8 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
             objeto.transform.position += Vector3.up * (altura - baseVisible);
     }
 
-    void CrearInstrumentosLimpios()
+    // Construye objetos o elementos de la escena. (CrearInstrumentosLimpios).
+void CrearInstrumentosLimpios()
     {
         for (int i = 0; i < 3; i++)
         {
@@ -926,17 +1068,22 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
         etiqueta.SetActive(false);
     }
 
-    string NombreOrden(int i) { return i == 0 ? "Bisturi_limpio" : i == 1 ? "Tijeras_limpias" : "Pinza_limpia"; }
-    bool EsContaminado(GameObject g) { return g && contaminados.Contains(g); }
-    void ConfirmarMarca(GameObject g)
+    // Devuelve el nombre descriptivo del elemento. (NombreOrden).
+string NombreOrden(int i) { return i == 0 ? "Bisturi_limpio" : i == 1 ? "Tijeras_limpias" : "Pinza_limpia"; }
+    // Devuelve si el objeto o estado satisface la condición indicada. (EsContaminado).
+bool EsContaminado(GameObject g) { return g && contaminados.Contains(g); }
+    // Confirma la acción indicada. (ConfirmarMarca).
+void ConfirmarMarca(GameObject g)
     {
         var marca = marcadores[contaminados.IndexOf(g)];
         marca.GetComponent<Renderer>().sharedMaterial = amarillo;
     }
-    void Avanzar()
+    // Implementa la operación Avanzar de este componente.
+void Avanzar()
     {
         fase++;
         mensajeHasta = 0;
+        RegistrarEstado(fase, fase < Fases.Length ? Fases[fase] : "nivel completado");
         if (fase == 4)
         {
             // Al retirar el instrumental el paño queda recogido en el centro de la bandeja.
@@ -949,9 +1096,11 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
         if (fase == 5) PrepararZonasLimpieza();
         else MostrarFase();
     }
-    void MostrarFase()
+    // Presenta información o activa la visualización indicada. (MostrarFase).
+void MostrarFase()
     {
         if (!estado || fase >= Fases.Length) return;
+        RegistrarEstado(fase, Fases[fase]);
         if (fase == 5) MostrarLimpieza(limpieza.Count(tiempo => tiempo >= SegundosPorZona));
         else
         {
@@ -960,7 +1109,8 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
         }
     }
 
-    void RedistribuirContaminados()
+    // Implementa la operación RedistribuirContaminados de este componente.
+void RedistribuirContaminados()
     {
         // Cambia las posiciones antes de mostrar las marcas del reto.
         int desplazamiento = Random.Range(1, contaminados.Count);
@@ -973,8 +1123,10 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
         }
         Physics.SyncTransforms();
     }
-    void Mensaje(string texto) { if (estado) estado.text = texto; mensajeHasta = Time.time + 1.4f; }
-    void Completar()
+    // Implementa la operación Mensaje de este componente.
+void Mensaje(string texto) { if (estado) estado.text = texto; mensajeHasta = Time.time + 1.4f; }
+    // Marca la operación indicada como completada. (Completar).
+void Completar()
     {
         fase = 10;
         mensajeHasta = 0;
@@ -984,9 +1136,11 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
         luzAlerta.GetComponent<Renderer>().sharedMaterial = verde;
         botonContinuar.SetActive(true);
     }
-    void IrSiguienteNivel() { SceneManager.LoadScene("Nivel_4_Recuperacion"); }
+    // Implementa la operación IrSiguienteNivel de este componente.
+void IrSiguienteNivel() { SceneManager.LoadScene("Nivel_4_Recuperacion"); }
 
-    GameObject CrearAccesorio(string recurso, string nombre, Transform padre, Vector3 posicion, Vector3 escala, Material material)
+    // Construye objetos o elementos de la escena. (CrearAccesorio).
+GameObject CrearAccesorio(string recurso, string nombre, Transform padre, Vector3 posicion, Vector3 escala, Material material)
     {
         var objeto = CrearCaja(nombre, padre, posicion, escala, material);
         var modelo = Resources.Load<GameObject>("Nivel3/" + recurso);
@@ -1037,7 +1191,8 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
         return objeto;
     }
 
-    void PintarAccesorio(Transform accesorio, string recurso, Material material)
+    // Implementa la operación PintarAccesorio de este componente.
+void PintarAccesorio(Transform accesorio, string recurso, Material material)
     {
         foreach (var render in accesorio.GetComponentsInChildren<Renderer>())
         {
@@ -1048,7 +1203,8 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
                 if (pieza == "Rueda") acabado = gomaRuedas;
                 else if (pieza == "Columna" || pieza == "Tirador" || pieza == "Estante") acabado = metalCarrito;
             }
-            else if (recurso == "Contenedor")
+            // Implementa la operación if de este componente.
+else if (recurso == "Contenedor")
             {
                 if (pieza == "Tapa") acabado = tapaContenedor;
                 else if (pieza == "Boca") acabado = bocaContenedor;
@@ -1064,12 +1220,14 @@ public sealed class ControlContaminacionNivel3 : MonoBehaviour
         }
     }
 
-    GameObject CrearCaja(string nombre, Transform padre, Vector3 posicion, Vector3 escala, Material material)
+    // Construye objetos o elementos de la escena. (CrearCaja).
+GameObject CrearCaja(string nombre, Transform padre, Vector3 posicion, Vector3 escala, Material material)
     {
         var g = GameObject.CreatePrimitive(PrimitiveType.Cube); g.name = nombre; if (padre) g.transform.SetParent(padre); g.transform.position = posicion; g.transform.localScale = escala; g.GetComponent<Renderer>().material = material; return g;
     }
 
-    TextMesh CrearTexto(string contenido, Vector3 posicion, float tamano, Color color, TextAnchor ancla)
+    // Construye objetos o elementos de la escena. (CrearTexto).
+TextMesh CrearTexto(string contenido, Vector3 posicion, float tamano, Color color, TextAnchor ancla)
     {
         var g = new GameObject("Texto_" + contenido.Replace(' ', '_')); g.transform.position = posicion; g.transform.rotation = Quaternion.identity;
         var t = g.AddComponent<TextMesh>(); t.text = contenido; t.fontSize = 48; t.characterSize = tamano; t.anchor = ancla; t.alignment = TextAlignment.Center; t.color = color; t.fontStyle = FontStyle.Bold; return t;

@@ -88,10 +88,10 @@ public static class PruebaNivel5
                         pieza ? "renderers=" + pieza.GetComponentsInChildren<Renderer>(true).Length : "no se instancia");
                 }
                 var panelFases = GameObject.Find("Panel_de_titulo");
-                Comprobar("panel de fases sigue la cámara y no queda en medio del mapa",
-                    panelFases != null && c.camara != null && panelFases.transform.parent == c.camara &&
-                    Mathf.Abs(panelFases.transform.localPosition.z - 2.1f) < .02f,
-                    panelFases ? "parent=" + panelFases.transform.parent.name : "sin panel");
+                Comprobar("panel de fases montado en la pared",
+                    panelFases != null && panelFases.transform.parent != c.camara &&
+                    Mathf.Abs(panelFases.transform.position.z - 3.68f) < .02f,
+                    panelFases ? "z=" + panelFases.transform.position.z.ToString("F2") : "sin panel");
                 var burbuja = GameObject.Find("Burbuja_objetivo_Nivel_5");
                 var textoBurbuja = GameObject.Find("Texto_objetivo_Nivel_5")?.GetComponent<TextMesh>();
                 Comprobar("burbuja guía al primer objetivo",
@@ -102,8 +102,7 @@ public static class PruebaNivel5
                 Set("modoPC", false);
                 Llamar("AjustarOrientacionVisualMandos");
                 var visualMando = manoD != null ? manoD.Find("Mando_visual_nivel_5") : null;
-                Comprobar("mando XR corrige inversión visual sin cambiar la pose",
-                    visualMando != null && Quaternion.Angle(visualMando.localRotation, Quaternion.Euler(0, 0, 180f)) < .1f);
+                Comprobar("nivel 5 usa solo rayo sin mando visual", visualMando == null);
 
                 Fase0AlarmayMonitor();
                 Fase2Estabilizar();

@@ -1,25 +1,26 @@
+// Explicación general del script del juego: documenta su papel y sus operaciones para facilitar el estudio.
 using UnityEngine;
 using UnityEngine.XR;
 using UnityEngine.SceneManagement;
 using System.Collections.Generic;
 
 // Controles Touch y práctica quirúrgica simulada del primer nivel
-public class NivelCirugiaVR : MonoBehaviour
+public class NivelCirugiaVR : NivelVRBase
 {
     // Buffer reutilizable para detectar varios impactos sin generar memoria cada frame.
     static readonly RaycastHit[] resultadosRayo=new RaycastHit[32];
     // Referencias del jugador, cámara y manos.
-    public Transform jugador, camara, manoIzquierda, manoDerecha;
+    [SerializeField] public Transform jugador, camara, manoIzquierda, manoDerecha;
     // Elementos clínicos y herramientas del nivel.
-    public Transform pechoPaciente, lampara, trazoMonitor;
-    public Transform bisturi, separador, gasa;
-    public Transform pinzaExtraccion, hemostato;
-    public Transform cubiertaAbdominal, cavidadAbdominal, bordeIzquierdo, bordeDerecho, zonaIncision, zonaRetraccion, zonaHerida;
-    public Transform zonaCoagulo, zonaSangrado, marcadorHemorragia, coagulo;
-    public Transform higado, estomago, intestino, rinones;
-    public TextMesh instrucciones, estado;
-    public LineRenderer rayo;
-    public string escenaSiguiente;
+    [SerializeField] public Transform pechoPaciente, lampara, trazoMonitor;
+    [SerializeField] public Transform bisturi, separador, gasa;
+    [SerializeField] public Transform pinzaExtraccion, hemostato;
+    [SerializeField] public Transform cubiertaAbdominal, cavidadAbdominal, bordeIzquierdo, bordeDerecho, zonaIncision, zonaRetraccion, zonaHerida;
+    [SerializeField] public Transform zonaCoagulo, zonaSangrado, marcadorHemorragia, coagulo;
+    [SerializeField] public Transform higado, estomago, intestino, rinones;
+    [SerializeField] public TextMesh instrucciones, estado;
+    [SerializeField] public LineRenderer rayo;
+    [SerializeField] public string escenaSiguiente;
 
     // Dispositivos XR encontrados en el visor o en Meta XR Simulator.
     readonly List<InputDevice> dispositivos=new List<InputDevice>();
@@ -46,12 +47,13 @@ public class NivelCirugiaVR : MonoBehaviour
     bool manoIzquierdaRastreada,manoDerechaRastreada,modoPC;
     CharacterController controladorJugador;
     // Radio de asistencia para que los objetivos pequeños respondan mejor en Quest.
-    public float escalaCampoModelado=1f;
+    [SerializeField] public float escalaCampoModelado=1f;
     float LargoCorte => .42f*escalaCampoModelado;
     const float LimiteHemorragia=38f, TiempoHemostasia=1.35f, RadioApuntadoSuave=.16f, DistanciaHemostasia=.48f;
 
     // Inicializa la escena, prepara la física, la interfaz y el estado inicial del paciente.
-    void Start()
+    // Inicializa el componente y prepara sus referencias y estado inicial. (Start).
+void Start()
     {
         PrepararEscenaFisica();
         CompletarParedesYColisionDelJugador();
@@ -88,7 +90,8 @@ public class NivelCirugiaVR : MonoBehaviour
     }
 
     // Añade paredes faltantes y configura el CharacterController del jugador.
-    void CompletarParedesYColisionDelJugador()
+    // Marca la operación indicada como completada. (CompletarParedesYColisionDelJugador).
+void CompletarParedesYColisionDelJugador()
     {
         var paredEntrada=GameObject.Find("Pared_entrada");
         Transform arquitectura=paredEntrada?paredEntrada.transform.parent:null;
@@ -112,7 +115,8 @@ public class NivelCirugiaVR : MonoBehaviour
     }
     // Permite que el jugador se acerque y penetre ligeramente el torso sin
     // atravesarlo por completo. Las paredes y el suelo conservan su colisión.
-    void AjustarColisionPaciente()
+    // Corrige los valores para alcanzar el resultado deseado. (AjustarColisionPaciente).
+void AjustarColisionPaciente()
     {
         if(!pechoPaciente)pechoPaciente=Buscar("Torso_del_paciente");
         if(!pechoPaciente)return;
@@ -120,7 +124,8 @@ public class NivelCirugiaVR : MonoBehaviour
         if(collider&&!collider.isTrigger)collider.radius=.34f;
     }
     // Ajusta tamaño, color y orientación de los textos usados en PC.
-    void ConfigurarTextosPC()
+    // Ajusta las propiedades necesarias para el componente. (ConfigurarTextosPC).
+void ConfigurarTextosPC()
     {
         if(instrucciones){instrucciones.transform.localRotation=Quaternion.identity;instrucciones.characterSize=.012f;instrucciones.lineSpacing=.84f;instrucciones.fontSize=68;instrucciones.fontStyle=FontStyle.Bold;instrucciones.color=new Color(.92f,.97f,1f);}
         if(estado){estado.transform.localRotation=Quaternion.identity;estado.characterSize=.0065f;estado.fontSize=62;estado.fontStyle=FontStyle.Bold;estado.color=new Color(.2f,1f,.72f);}
@@ -128,7 +133,8 @@ public class NivelCirugiaVR : MonoBehaviour
         if(salida){var texto=salida.GetComponent<TextMesh>();if(texto){salida.transform.localRotation=Quaternion.identity;texto.characterSize=.012f;texto.fontSize=72;texto.fontStyle=FontStyle.Bold;texto.color=new Color(.3f,1f,.78f);}}
     }
     // Construye el panel dividido con las ocho fases de cirugía.
-    void ConfigurarPanelDeFases()
+    // Ajusta las propiedades necesarias para el componente. (ConfigurarPanelDeFases).
+void ConfigurarPanelDeFases()
     {
         ConfigurarTextosPC();
         var objetoPanel=GameObject.Find("Panel_de_instrucciones");
@@ -154,7 +160,8 @@ public class NivelCirugiaVR : MonoBehaviour
         CrearDivisorDelPanel(panel);
     }
     // Crea un texto orientado según el panel de instrucciones.
-    TextMesh CrearTextoDePanel(string nombre,Transform panel,Vector3 posicionLocal,string contenido,float tamano,int fuente,TextAnchor ancla,Color color)
+    // Construye objetos o elementos de la escena. (CrearTextoDePanel).
+TextMesh CrearTextoDePanel(string nombre,Transform panel,Vector3 posicionLocal,string contenido,float tamano,int fuente,TextAnchor ancla,Color color)
     {
         var objeto=new GameObject(nombre);
         objeto.transform.SetPositionAndRotation(panel.TransformPoint(posicionLocal),panel.rotation);
@@ -165,7 +172,8 @@ public class NivelCirugiaVR : MonoBehaviour
         return texto;
     }
     // Crea la línea vertical que separa las fases izquierda y derecha.
-    void CrearDivisorDelPanel(Transform panel)
+    // Construye objetos o elementos de la escena. (CrearDivisorDelPanel).
+void CrearDivisorDelPanel(Transform panel)
     {
         var divisor=GameObject.CreatePrimitive(PrimitiveType.Cube);divisor.name="Divisor_de_fases";
         divisor.transform.SetPositionAndRotation(panel.TransformPoint(new Vector3(0,-.01f,-.57f)),panel.rotation);
@@ -174,7 +182,8 @@ public class NivelCirugiaVR : MonoBehaviour
         var render=divisor.GetComponent<Renderer>();if(render){render.sharedMaterial=new Material(Shader.Find("Universal Render Pipeline/Unlit"));render.sharedMaterial.color=new Color(.72f,.8f,.84f,.8f);}
     }
     // Encuentra o crea herramientas, órganos, zonas de interacción y cuerpos físicos.
-    void PrepararEscenaFisica()
+    // Configura los objetos antes de iniciar la mecánica. (PrepararEscenaFisica).
+void PrepararEscenaFisica()
     {
         Transform raiz=higado?higado.parent:transform;
         if(!raiz)raiz=transform;
@@ -216,7 +225,8 @@ public class NivelCirugiaVR : MonoBehaviour
 
     // Conserva los transforms para el rayo y el agarre, pero oculta los
     // modelos de los mandos: el jugador verá únicamente el rayo azul.
-    void OcultarGeometriaDeMandos()
+    // Desactiva u oculta el elemento indicado. (OcultarGeometriaDeMandos).
+void OcultarGeometriaDeMandos()
     {
         foreach(var mano in new[]{manoIzquierda,manoDerecha})
             if(mano)foreach(var render in mano.GetComponentsInChildren<Renderer>(true))render.enabled=false;
@@ -225,7 +235,8 @@ public class NivelCirugiaVR : MonoBehaviour
     // El modelo importado de la zona de incisión conserva una copia antigua
     // que aparece flotando al comenzar. La incisión se representa con la guía
     // roja generada por el nivel, así que ocultamos solo esa malla sobrante.
-    void OcultarVisualIncisionFlotante()
+    // Desactiva u oculta el elemento indicado. (OcultarVisualIncisionFlotante).
+void OcultarVisualIncisionFlotante()
     {
         var todos=FindObjectsOfType<Transform>(true);
         foreach(var objeto in todos)
@@ -236,9 +247,11 @@ public class NivelCirugiaVR : MonoBehaviour
                 foreach(var render in objeto.GetComponentsInChildren<Renderer>(true))render.enabled=false;
     }
     // Coloca una herramienta en su pose inicial y la deja fija sobre la mesa.
-    void FijarEnMesa(Transform objeto){var nodo=objeto?objeto.GetComponent<NodoFisicoVR>():null;if(nodo)nodo.RegresarAPosicionSegura();}
+    // Implementa la operación FijarEnMesa de este componente.
+void FijarEnMesa(Transform objeto){var nodo=objeto?objeto.GetComponent<NodoFisicoVR>():null;if(nodo)nodo.RegresarAPosicionSegura();}
 
-    void AlinearPinzasEnMesa()
+    // Corrige la posición u orientación para que coincida con el objetivo. (AlinearPinzasEnMesa).
+void AlinearPinzasEnMesa()
     {
         Transform mesa=Buscar("Bandeja_de_acero");if(!mesa)mesa=Buscar("Bandeja_instrumental");if(!mesa)mesa=Buscar("Mesa_Instrumental");
         if(!mesa)return;
@@ -252,7 +265,8 @@ public class NivelCirugiaVR : MonoBehaviour
     // El separador tiene un objeto lógico para la interacción y un modelo
     // visual importado. Ocultamos solo la malla antigua para evitar que se
     // vean dos separadores superpuestos.
-    void OcultarVisualDuplicadoSeparador()
+    // Desactiva u oculta el elemento indicado. (OcultarVisualDuplicadoSeparador).
+void OcultarVisualDuplicadoSeparador()
     {
         if(!separador)return;
         Transform modelo=separador.Find("Modelo_nuevo_Separador_Abdominal");
@@ -271,7 +285,8 @@ public class NivelCirugiaVR : MonoBehaviour
     // Alinea la pieza y su objetivo con la geometría visible del quirófano.
     // Las posiciones serializadas pueden quedar desfasadas al cambiar el paciente
     // o al ejecutar una escena importada en Quest.
-    void AlinearCoaguloYBandeja()
+    // Corrige la posición u orientación para que coincida con el objetivo. (AlinearCoaguloYBandeja).
+void AlinearCoaguloYBandeja()
     {
         if(!coagulo||!zonaCoagulo||!zonaSangrado)return;
 
@@ -303,7 +318,8 @@ public class NivelCirugiaVR : MonoBehaviour
     // Mantiene las guías de incisión y hemorragia sobre el abdomen real.
     // Algunas posiciones antiguas de la escena apuntaban al quirófano y por eso
     // aparecían flotando detrás del monitor.
-    void AlinearGuiasConPaciente()
+    // Corrige la posición u orientación para que coincida con el objetivo. (AlinearGuiasConPaciente).
+void AlinearGuiasConPaciente()
     {
         if(!zonaSangrado)return;
         if(pechoPaciente)
@@ -326,7 +342,8 @@ public class NivelCirugiaVR : MonoBehaviour
     }
     // Reubica el trazo ECG sobre la pantalla real del monitor, incluso si el prefab
     // importado tiene una posición distinta cuando se ejecuta en Quest.
-    void AjustarTrazoMonitor()
+    // Corrige los valores para alcanzar el resultado deseado. (AjustarTrazoMonitor).
+void AjustarTrazoMonitor()
     {
         if(!trazoMonitor)return;
         pantallaMonitor=Buscar("Pantalla_del_monitor");
@@ -366,14 +383,16 @@ public class NivelCirugiaVR : MonoBehaviour
         ActualizarFormaECG();
     }
     // Mantiene el ECG pegado a la pantalla mientras anima su recorrido horizontal.
-    void MantenerTrazoEnPantalla()
+    // Implementa la operación MantenerTrazoEnPantalla de este componente.
+void MantenerTrazoEnPantalla()
     {
         if(!pantallaMonitor)return;
         if(ecgAnimado){ActualizarFormaECG();return;}
         if(trazoMonitor)trazoMonitor.localPosition=new Vector3(Mathf.PingPong(tiempo*2.4f,.42f)-.21f,-.10f,-.035f);
     }
     // Dibuja una onda pulsante y claramente animada sobre el monitor.
-    void ActualizarFormaECG()
+    // Refresca el estado o la representación en pantalla. (ActualizarFormaECG).
+void ActualizarFormaECG()
     {
         if(!ecgAnimado)return;
         const int puntos=48;
@@ -390,7 +409,8 @@ public class NivelCirugiaVR : MonoBehaviour
         }
     }
     // Configura un rayo brillante y visible tanto en el simulador como en Quest.
-    void ConfigurarRayoDeInteraccion()
+    // Ajusta las propiedades necesarias para el componente. (ConfigurarRayoDeInteraccion).
+void ConfigurarRayoDeInteraccion()
     {
         if(!rayo)return;
         rayo.positionCount=2;rayo.useWorldSpace=true;rayo.startWidth=.014f;rayo.endWidth=.006f;
@@ -399,14 +419,17 @@ public class NivelCirugiaVR : MonoBehaviour
         rayo.startColor=new Color(.12f,.95f,1f,.95f);rayo.endColor=new Color(.12f,.75f,1f,.45f);
     }
     // Amplía la zona trigger para que el jugador pueda tomar el objeto con más facilidad.
-    void AmpliarZonaDeAgarre(Transform objeto,float radio)
+    // Implementa la operación AmpliarZonaDeAgarre de este componente.
+void AmpliarZonaDeAgarre(Transform objeto,float radio)
     {
         if(!objeto)return;var zona=objeto.gameObject.AddComponent<SphereCollider>();zona.radius=radio;zona.isTrigger=true;
     }
     // Busca un objeto de la escena por nombre y devuelve su Transform.
-    Transform Buscar(string nombre){var g=GameObject.Find(nombre);return g?g.transform:null;}
+    // Localiza un objeto o componente. (Buscar).
+Transform Buscar(string nombre){return BuscarObjetoEscena(nombre);}
     // Sustituye una cavidad antigua por una versión sencilla y estable para la práctica.
-    void PrepararCavidadAntigua()
+    // Configura los objetos antes de iniciar la mecánica. (PrepararCavidadAntigua).
+void PrepararCavidadAntigua()
     {
         if(!cavidadAbdominal)return;
         var renderizadores=cavidadAbdominal.GetComponentsInChildren<Renderer>();
@@ -421,13 +444,15 @@ public class NivelCirugiaVR : MonoBehaviour
         CrearCubo("Pared_interna_inferior",cavidadAbdominal,new Vector3(0,.081f,.35f),new Vector3(.52f,.095f,.045f),new Color(.003f,.006f,.009f));
     }
     // Configura una mano como cuerpo cinemático con collider trigger.
-    void PrepararMano(Transform mano)
+    // Configura los objetos antes de iniciar la mecánica. (PrepararMano).
+void PrepararMano(Transform mano)
     {
         if(!mano)return;var rb=mano.GetComponent<Rigidbody>();if(!rb)rb=mano.gameObject.AddComponent<Rigidbody>();rb.isKinematic=true;rb.useGravity=false;rb.interpolation=RigidbodyInterpolation.Interpolate;rb.collisionDetectionMode=CollisionDetectionMode.ContinuousSpeculative;
         var col=mano.GetComponent<SphereCollider>();if(!col)col=mano.gameObject.AddComponent<SphereCollider>();col.radius=.085f;col.isTrigger=true;
     }
     // Añade Rigidbody, colliders convexos y NodoFisicoVR a un objeto interactivo.
-    void PrepararCuerpoFisico(Transform raiz,float masa,bool gravedad)
+    // Configura los objetos antes de iniciar la mecánica. (PrepararCuerpoFisico).
+void PrepararCuerpoFisico(Transform raiz,float masa,bool gravedad)
     {
         if(!raiz)return;var rb=raiz.GetComponent<Rigidbody>();if(!rb)rb=raiz.gameObject.AddComponent<Rigidbody>();rb.mass=masa;rb.useGravity=gravedad;rb.isKinematic=false;rb.interpolation=RigidbodyInterpolation.Interpolate;rb.collisionDetectionMode=CollisionDetectionMode.ContinuousDynamic;
         foreach(var m in raiz.GetComponentsInChildren<MeshCollider>())m.convex=true;
@@ -435,7 +460,8 @@ public class NivelCirugiaVR : MonoBehaviour
         if(!raiz.GetComponent<NodoFisicoVR>())raiz.gameObject.AddComponent<NodoFisicoVR>();
     }
     // Crea una pinza simple y la etiqueta con el tipo de interacción indicado.
-    GameObject CrearPinzaFisica(string nombre,Transform raiz,Vector3 posicion,string tipo)
+    // Construye objetos o elementos de la escena. (CrearPinzaFisica).
+GameObject CrearPinzaFisica(string nombre,Transform raiz,Vector3 posicion,string tipo)
     {
         var m=new GameObject(nombre);m.transform.SetParent(raiz);m.transform.position=posicion;
         var rama1=CrearCubo("Rama_izquierda",m.transform,new Vector3(-.018f,0,0),new Vector3(.012f,.012f,.24f),new Color(.58f,.66f,.68f));
@@ -444,28 +470,33 @@ public class NivelCirugiaVR : MonoBehaviour
         var accion=m.AddComponent<AccionQuirurgica>();accion.tipo=tipo;return m;
     }
     // Crea el coágulo agarrable que se extrae durante la fase de pinza.
-    GameObject CrearCoaguloFisico(Transform raiz)
+    // Construye objetos o elementos de la escena. (CrearCoaguloFisico).
+GameObject CrearCoaguloFisico(Transform raiz)
     {
         var m=new GameObject("Coagulo_Simulado");m.transform.SetParent(raiz);m.transform.position=new Vector3(0,1.39f,.735f);var accion=m.AddComponent<AccionQuirurgica>();accion.tipo="coagulo";
         CrearEsfera("Fragmento_principal",m.transform,Vector3.zero,new Vector3(.105f,.075f,.09f),new Color(.22f,.018f,.025f));CrearEsfera("Fragmento_secundario",m.transform,new Vector3(.045f,.008f,.025f),new Vector3(.055f,.045f,.052f),new Color(.22f,.018f,.025f));return m;
     }
     // Crea una zona de objetivo visible y detectable por raycast.
-    GameObject CrearZonaFisica(string nombre,Transform raiz,Vector3 posicion,Vector3 escala,string tipo,Color color)
+    // Construye objetos o elementos de la escena. (CrearZonaFisica).
+GameObject CrearZonaFisica(string nombre,Transform raiz,Vector3 posicion,Vector3 escala,string tipo,Color color)
     {
         var m=CrearCubo(nombre,raiz,posicion,escala,color);m.GetComponent<Collider>().isTrigger=true;var accion=m.AddComponent<AccionQuirurgica>();accion.tipo=tipo;return m;
     }
     // Crea un cubo con material de color para piezas simples del escenario.
-    GameObject CrearCubo(string nombre,Transform raiz,Vector3 posicion,Vector3 escala,Color color)
+    // Construye objetos o elementos de la escena. (CrearCubo).
+GameObject CrearCubo(string nombre,Transform raiz,Vector3 posicion,Vector3 escala,Color color)
     {
         var m=GameObject.CreatePrimitive(PrimitiveType.Cube);m.name=nombre;m.transform.SetParent(raiz);m.transform.localPosition=posicion;m.transform.localScale=escala;var r=m.GetComponent<Renderer>();var mat=new Material(Shader.Find("Universal Render Pipeline/Lit")){color=color};r.sharedMaterial=mat;return m;
     }
     // Crea una esfera con material de color para marcadores y piezas anatómicas.
-    GameObject CrearEsfera(string nombre,Transform raiz,Vector3 posicion,Vector3 escala,Color color)
+    // Construye objetos o elementos de la escena. (CrearEsfera).
+GameObject CrearEsfera(string nombre,Transform raiz,Vector3 posicion,Vector3 escala,Color color)
     {
         var m=GameObject.CreatePrimitive(PrimitiveType.Sphere);m.name=nombre;m.transform.SetParent(raiz);m.transform.localPosition=posicion;m.transform.localScale=escala;var r=m.GetComponent<Renderer>();var mat=new Material(Shader.Find("Universal Render Pipeline/Lit")){color=color};r.sharedMaterial=mat;return m;
     }
     // Crea la línea visual que muestra el avance de la incisión.
-    void CrearVisualDeCorte()
+    // Construye objetos o elementos de la escena. (CrearVisualDeCorte).
+void CrearVisualDeCorte()
     {
         if(!zonaIncision||trazoCorteVisual)return;
         var linea=GameObject.CreatePrimitive(PrimitiveType.Cube);linea.name="Apertura_Visual_del_Corte";
@@ -476,7 +507,8 @@ public class NivelCirugiaVR : MonoBehaviour
         trazoCorteVisual=linea.transform;trazoCorteVisual.gameObject.SetActive(false);
     }
     // Actualiza el largo y posición de la línea de corte según el progreso.
-    void ActualizarVisualDeCorte()
+    // Refresca el estado o la representación en pantalla. (ActualizarVisualDeCorte).
+void ActualizarVisualDeCorte()
     {
         if(!trazoCorteVisual||!zonaIncision)return;
         float p=Mathf.Clamp01(avanceCorte/LargoCorte);float largo=Mathf.Lerp(.006f,LargoCorte,p);
@@ -487,7 +519,8 @@ public class NivelCirugiaVR : MonoBehaviour
         var render=trazoCorteVisual.GetComponent<Renderer>();if(render)render.enabled=true;
     }
     // Crea la esfera amarilla que indica al jugador dónde actuar.
-    void CrearMarcadorDeObjetivo()
+    // Construye objetos o elementos de la escena. (CrearMarcadorDeObjetivo).
+void CrearMarcadorDeObjetivo()
     {
         var marcador=GameObject.CreatePrimitive(PrimitiveType.Sphere);marcador.name="Marcador_luminoso_del_objetivo";
         var col=marcador.GetComponent<Collider>();if(col)col.enabled=false;
@@ -500,7 +533,8 @@ public class NivelCirugiaVR : MonoBehaviour
         render.enabled=true;marcadorObjetivo=marcador.transform;marcadorObjetivo.localScale=Vector3.one*.14f;
     }
     // Selecciona el objeto o zona correspondiente a la fase actual.
-    Transform ObjetivoActual()
+    // Implementa la operación ObjetivoActual de este componente.
+Transform ObjetivoActual()
     {
         if(paso==0)return monitorCompleto;
         if(paso==1)return bisturiEnMano?zonaIncision:bisturi;
@@ -514,7 +548,8 @@ public class NivelCirugiaVR : MonoBehaviour
         return null;
     }
     // Coloca y muestra u oculta el marcador de objetivo.
-    void ActualizarMarcadorDeObjetivo()
+    // Refresca el estado o la representación en pantalla. (ActualizarMarcadorDeObjetivo).
+void ActualizarMarcadorDeObjetivo()
     {
         if(!marcadorObjetivo)return;var objetivo=ObjetivoActual();
         if(!objetivo||!objetivo.gameObject.activeInHierarchy){marcadorObjetivo.gameObject.SetActive(false);return;}
@@ -526,7 +561,8 @@ public class NivelCirugiaVR : MonoBehaviour
         float pulso=.13f+Mathf.PingPong(tiempo*1.8f,.055f);marcadorObjetivo.localScale=Vector3.one*pulso;
     }
     // Bucle principal de animaciones, entrada, interacción y progresión quirúrgica.
-    void Update()
+    // Actualiza la lógica del componente en cada frame. (Update).
+void Update()
     {
         tiempo+=Time.deltaTime;
         if(pechoPaciente)pechoPaciente.localScale=escalaPecho+new Vector3(0,0,Mathf.Sin(tiempo*1.15f)*.018f);
@@ -576,21 +612,25 @@ public class NivelCirugiaVR : MonoBehaviour
         }
     }
     // Eleva al jugador ligeramente para ajustar la altura dentro del escenario.
-    void ElevarJugador()
+    // Aumenta la altura del jugador u objeto. (ElevarJugador).
+void ElevarJugador()
     {
         if(!jugador)return;
         jugador.position+=Vector3.up*.22f;
     }
-    // Baja al jugador ligeramente con el botón A del mando derecho.
-    void BajarJugador()
+    // Baja al jugador ligeramente con el botón B del mando derecho.
+    // Reduce la altura del jugador u objeto. (BajarJugador).
+void BajarJugador()
     {
         if(!jugador)return;
         jugador.position-=Vector3.up*.22f;
     }
     // Devuelve un ángulo Euler al intervalo -180..180.
-    float NormalizarAngulo(float angulo){while(angulo>180f)angulo-=360f;while(angulo<-180f)angulo+=360f;return angulo;}
+    // Implementa la operación NormalizarAngulo de este componente.
+float NormalizarAngulo(float angulo){while(angulo>180f)angulo-=360f;while(angulo<-180f)angulo+=360f;return angulo;}
     // Gira la vista de forma continua con el joystick derecho.
-    void GirarCamaraSuave(Vector2 eje)
+    // Rota la cámara, jugador u objeto. (GirarCamaraSuave).
+void GirarCamaraSuave(Vector2 eje)
     {
         if(!jugador)return;
         const float sensibilidadYaw=125f,sensibilidadPitch=90f;
@@ -600,13 +640,15 @@ public class NivelCirugiaVR : MonoBehaviour
         camara.localRotation=Quaternion.Euler(inclinacionCamara,0,0);
     }
     // Actualiza movimientos físicos de manos y objetos.
-    void FixedUpdate()
+    // Actualiza la lógica física en el ciclo fijo de Unity. (FixedUpdate).
+void FixedUpdate()
     {
         MoverMandoFisico(manoIzquierda,manoIzquierdaRastreada,destinoManoIzquierda,giroManoIzquierda);
         MoverMandoFisico(manoDerecha,manoDerechaRastreada,destinoManoDerecha,giroManoDerecha);
     }
     // Corrige la posición del rig después de que la cámara se haya movido.
-    void LateUpdate()
+    // Aplica ajustes después del movimiento y la actualización de cámara. (LateUpdate).
+void LateUpdate()
     {
         // Meta XR Simulator puede desplazar la cámara dentro del rig sin pasar por
         // CharacterController. Reubicar el rig mantiene la cabeza dentro del cuarto.
@@ -617,14 +659,16 @@ public class NivelCirugiaVR : MonoBehaviour
         if(correccion.sqrMagnitude>.000001f)jugador.position+=correccion;
     }
     // Mueve una mano física hacia la pose recibida del dispositivo XR.
-    void MoverMandoFisico(Transform mano,bool rastreada,Vector3 destino,Quaternion giro)
+    // Desplaza el jugador u objeto según la entrada recibida. (MoverMandoFisico).
+void MoverMandoFisico(Transform mano,bool rastreada,Vector3 destino,Quaternion giro)
     {
         if(!mano||!rastreada||!mano.gameObject.activeInHierarchy)return;
         mano.SetPositionAndRotation(destino,giro);
         var rb=mano.GetComponent<Rigidbody>();if(rb){rb.position=destino;rb.rotation=giro;}
     }
     // Lee botones, gatillos y agarres de ambos controladores XR.
-    void LeerDispositivos()
+    // Lee datos o entradas del sistema. (LeerDispositivos).
+void LeerDispositivos()
     {
         gatilloDerecho=false;gripDerecho=false;gripIzquierdo=false;
         bool botonDerecho=false,agarreDerecho=false,botonBEste=false,botonAEste=false;float triggerDerecho=0,valorAgarreDerecho=0;
@@ -645,8 +689,8 @@ public class NivelCirugiaVR : MonoBehaviour
         valorAgarreDerecho=Mathf.Max(valorAgarreDerecho,OVRInput.Get(OVRInput.RawAxis1D.RHandTrigger));
         botonBEste|=OVRInput.Get(OVRInput.RawButton.B);
         botonAEste|=OVRInput.Get(OVRInput.RawButton.A);
-        if(botonBEste&&!botonBAnterior)ElevarJugador();
-        if(botonAEste&&!botonAAnterior)BajarJugador();
+        if(botonAEste&&!botonAAnterior)ElevarJugador();
+        if(botonBEste&&!botonBAnterior)BajarJugador();
         botonBAnterior=botonBEste;
         botonAAnterior=botonAEste;
         // El umbral moderado funciona con el valor analógico de Quest y con el simulador.
@@ -696,7 +740,8 @@ public class NivelCirugiaVR : MonoBehaviour
         if(tieneEjeGiro&&ejeGiro.sqrMagnitude>.015f)GirarCamaraSuave(ejeGiro);
     }
     // Sincroniza posición y rotación de una mano con el nodo XR indicado.
-    void ActualizarMano(XRNode nodo,Transform mano)
+    // Refresca el estado o la representación en pantalla. (ActualizarMano).
+void ActualizarMano(XRNode nodo,Transform mano)
     {
         if(!mano||!jugador)return;dispositivos.Clear();InputDevices.GetDevicesAtXRNode(nodo,dispositivos);
         foreach(var d in dispositivos)if(d.isValid&&d.TryGetFeatureValue(CommonUsages.devicePosition,out Vector3 p)&&d.TryGetFeatureValue(CommonUsages.deviceRotation,out Quaternion q))
@@ -716,7 +761,8 @@ public class NivelCirugiaVR : MonoBehaviour
         mano.gameObject.SetActive(false);
     }
     // Respaldo de pose para Quest cuando Unity XR todavía no publica el InputDevice.
-    bool ObtenerPoseDeQuest(XRNode nodo,out Vector3 posicion,out Quaternion rotacion)
+    // Implementa la operación ObtenerPoseDeQuest de este componente.
+bool ObtenerPoseDeQuest(XRNode nodo,out Vector3 posicion,out Quaternion rotacion)
     {
         posicion=Vector3.zero;rotacion=Quaternion.identity;
         var controlador=nodo==XRNode.LeftHand?OVRInput.Controller.LTouch:OVRInput.Controller.RTouch;
@@ -726,7 +772,8 @@ public class NivelCirugiaVR : MonoBehaviour
         return posicion.sqrMagnitude>.000001f||Quaternion.Angle(rotacion,Quaternion.identity)>.1f;
     }
     // Simula las dos manos delante de la cámara durante las pruebas en PC.
-    void ActualizarManosPC()
+    // Refresca el estado o la representación en pantalla. (ActualizarManosPC).
+void ActualizarManosPC()
     {
         if(!camara)return;
         destinoManoDerecha=camara.position+camara.forward*.55f+camara.right*.18f-camara.up*.14f;
@@ -738,7 +785,8 @@ public class NivelCirugiaVR : MonoBehaviour
         gatilloDerecho=Input.GetKey(KeyCode.Space);
     }
     // Dibuja el rayo de apuntado desde la mano o la cámara.
-    void DibujarRayo()
+    // Actualiza la representación visual de la interacción. (DibujarRayo).
+void DibujarRayo()
     {
         if(!rayo)return;
         if(!manoDerecha||!manoDerecha.gameObject.activeInHierarchy)
@@ -753,7 +801,8 @@ public class NivelCirugiaVR : MonoBehaviour
         rayo.SetPosition(0,inicio);rayo.SetPosition(1,fin);
     }
     // Busca el impacto interactivo más adecuado en la dirección de apuntado.
-    bool LanzarRayo(Transform origen,out RaycastHit golpe,float distancia=3.2f)
+    // Ejecuta la acción o consulta indicada. (LanzarRayo).
+bool LanzarRayo(Transform origen,out RaycastHit golpe,float distancia=3.2f)
     {
         golpe=default(RaycastHit);if(!origen)return false;
         Vector3 direccion=origen==manoDerecha&&direccionMandoDerecho.sqrMagnitude>.01f?direccionMandoDerecho.normalized:origen.forward;
@@ -764,7 +813,8 @@ public class NivelCirugiaVR : MonoBehaviour
         return false;
     }
     // Busca primero con rayo y después con esfera, ignorando objetos no interactivos.
-    bool BuscarImpactoInteractivo(Transform origen,Vector3 direccion,float distancia,out RaycastHit golpe)
+    // Localiza un objeto o componente. (BuscarImpactoInteractivo).
+bool BuscarImpactoInteractivo(Transform origen,Vector3 direccion,float distancia,out RaycastHit golpe)
     {
         golpe=default(RaycastHit);if(!origen)return false;
         direccion.Normalize();Vector3 inicio=origen.position+direccion*.045f;
@@ -790,9 +840,11 @@ public class NivelCirugiaVR : MonoBehaviour
         golpe=resultadosRayo[indice];return true;
     }
     // Comprueba si el objeto indicado ya está sujeto por la mano derecha.
-    bool EsHerramientaEnMano(Transform t){return (bisturiEnMano&&bisturi&&t==bisturi)||(separadorEnMano&&separador&&t==separador)||(pinzaEnMano&&pinzaExtraccion&&t==pinzaExtraccion)||(hemostatoEnMano&&hemostato&&t==hemostato)||(gasaEnMano&&gasa&&t==gasa);}
+    // Devuelve si el objeto o estado satisface la condición indicada. (EsHerramientaEnMano).
+bool EsHerramientaEnMano(Transform t){return (bisturiEnMano&&bisturi&&t==bisturi)||(separadorEnMano&&separador&&t==separador)||(pinzaEnMano&&pinzaExtraccion&&t==pinzaExtraccion)||(hemostatoEnMano&&hemostato&&t==hemostato)||(gasaEnMano&&gasa&&t==gasa);}
     // Busca la herramienta más cercana y válida para el agarre asistido.
-    AccionQuirurgica BuscarParaAgarrar(Transform mano,float distanciaRayo=1.8f)
+    // Localiza un objeto o componente. (BuscarParaAgarrar).
+AccionQuirurgica BuscarParaAgarrar(Transform mano,float distanciaRayo=1.8f)
     {
         if(!mano)return null;
         if(LanzarRayo(mano,out RaycastHit golpe,distanciaRayo))
@@ -811,14 +863,16 @@ public class NivelCirugiaVR : MonoBehaviour
         return mejor;
     }
     // Variante de búsqueda para el apuntado desde la cámara en PC.
-    AccionQuirurgica BuscarParaAgarrarPC()
+    // Localiza un objeto o componente. (BuscarParaAgarrarPC).
+AccionQuirurgica BuscarParaAgarrarPC()
     {
         if(!camara)return null;
         if(LanzarRayo(camara,out RaycastHit golpe,4.5f))return golpe.collider.GetComponentInParent<AccionQuirurgica>();
         return null;
     }
     // Usa el gatillo derecho para cortar, activar pinzas o ejecutar una fase.
-    void AccionGatilloDerecho()
+    // Implementa la operación AccionGatilloDerecho de este componente.
+void AccionGatilloDerecho()
     {
         if(paso==9){SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);return;}
         if(paso>=8){Continuar();return;}
@@ -848,13 +902,15 @@ public class NivelCirugiaVR : MonoBehaviour
         if(paso==1&&a.tipo=="zona_incision"&&bisturiEnMano)Estado("Mantén el gatillo y desliza el bisturí de izquierda a derecha por la guía");
     }
     // Decide la interacción general según el origen del rayo y la fase actual.
-    void Interactuar(Transform origen,bool visor)
+    // Procesa la acción del jugador sobre los objetivos. (Interactuar).
+void Interactuar(Transform origen,bool visor)
     {
         if(!LanzarRayo(origen,out RaycastHit h))return;var a=h.collider.GetComponentInParent<AccionQuirurgica>();if(!a)return;
         if(a.tipo=="monitor")RevisarMonitor();else if(a.tipo=="siguiente")Continuar();
     }
     // Interacción equivalente para teclado y mouse.
-    void InteractuarPC()
+    // Procesa la acción del jugador sobre los objetivos. (InteractuarPC).
+void InteractuarPC()
     {
         if(!camara)return;
         var camaraReal=camara.GetComponent<Camera>();
@@ -868,28 +924,36 @@ public class NivelCirugiaVR : MonoBehaviour
         else Interactuar(camara,false);
     }
     // Intenta tomar la herramienta válida con la mano derecha.
-    void TomarHerramientaDerecha()
+    // Adjunta un objeto a la mano para permitir manipularlo. (TomarHerramientaDerecha).
+void TomarHerramientaDerecha()
     {
         if(!manoDerecha)return;var a=modoPC?BuscarParaAgarrarPC():BuscarParaAgarrar(manoDerecha);if(!a){if(modoPC)Estado("Apunta al objeto correcto con el centro de la vista y pulsa E");return;}
         if(paso==1&&a.tipo=="bisturi"&&bisturi){if(!TomarBisturiConPose()){Estado("Acércate a la mesa para tomar el bisturí");return;}bisturiEnMano=true;giroHerramienta=Quaternion.Inverse(manoDerecha.rotation)*bisturi.rotation;Estado("Bisturí tomado · mantén el gatillo y recorre la guía");}
-        else if(paso==2&&a.tipo=="separador"&&separador){if(TomarFisico(separador,manoDerecha)){separadorEnMano=true;Estado("Separador tomado · llévalo al marcador amarillo");}}
-        else if(paso==3&&a.tipo.StartsWith("organo_")&&a.transform==OrganoEsperado()){if(!TomarFisico(a.transform,manoDerecha)){Estado("Acércate al órgano y usa el agarre para sujetarlo");return;}organoEnMano=a.transform;Estado("Órgano sujeto · inspecciónalo con cuidado y pulsa gatillo");}
-        else if(paso==4&&a.tipo=="pinza_hemostatica"&&hemostato){if(!TomarFisico(hemostato,manoDerecha)){Estado("Acércate a la mesa para tomar el hemostato");return;}hemostatoEnMano=true;giroHerramienta=Quaternion.Inverse(manoDerecha.rotation)*hemostato.rotation;Estado("Hemostato tomado · pulsa y mantén sobre la fuga");}
-        else if((paso==5||paso==6)&&a.tipo=="pinza_extraccion"&&pinzaExtraccion){if(!TomarFisico(pinzaExtraccion,manoDerecha)){Estado("Acércate a la mesa para tomar la pinza de extracción");return;}pinzaEnMano=true;giroHerramienta=Quaternion.Inverse(manoDerecha.rotation)*pinzaExtraccion.rotation;Estado(paso==5?"Pinza tomada · acerca las puntas al coágulo y pulsa gatillo":"Vuelve a tomar la pinza y sujeta el coágulo");}
-        else if(paso==7&&a.tipo=="gasa"&&gasa){if(!TomarFisico(gasa,manoDerecha)){Estado("Acércate a la mesa para tomar la gasa");return;}gasaEnMano=true;Estado("Gasa tomada · cúbrela sobre la zona de cierre y pulsa gatillo");}
+        // Implementa la operación if de este componente.
+else if(paso==2&&a.tipo=="separador"&&separador){if(TomarFisico(separador,manoDerecha)){separadorEnMano=true;Estado("Separador tomado · llévalo al marcador amarillo");}}
+        // Implementa la operación if de este componente.
+else if(paso==3&&a.tipo.StartsWith("organo_")&&a.transform==OrganoEsperado()){if(!TomarFisico(a.transform,manoDerecha)){Estado("Acércate al órgano y usa el agarre para sujetarlo");return;}organoEnMano=a.transform;Estado("Órgano sujeto · inspecciónalo con cuidado y pulsa gatillo");}
+        // Implementa la operación if de este componente.
+else if(paso==4&&a.tipo=="pinza_hemostatica"&&hemostato){if(!TomarFisico(hemostato,manoDerecha)){Estado("Acércate a la mesa para tomar el hemostato");return;}hemostatoEnMano=true;giroHerramienta=Quaternion.Inverse(manoDerecha.rotation)*hemostato.rotation;Estado("Hemostato tomado · pulsa y mantén sobre la fuga");}
+        // Implementa la operación if de este componente.
+else if((paso==5||paso==6)&&a.tipo=="pinza_extraccion"&&pinzaExtraccion){if(!TomarFisico(pinzaExtraccion,manoDerecha)){Estado("Acércate a la mesa para tomar la pinza de extracción");return;}pinzaEnMano=true;giroHerramienta=Quaternion.Inverse(manoDerecha.rotation)*pinzaExtraccion.rotation;Estado(paso==5?"Pinza tomada · acerca las puntas al coágulo y pulsa gatillo":"Vuelve a tomar la pinza y sujeta el coágulo");}
+        // Implementa la operación if de este componente.
+else if(paso==7&&a.tipo=="gasa"&&gasa){if(!TomarFisico(gasa,manoDerecha)){Estado("Acércate a la mesa para tomar la gasa");return;}gasaEnMano=true;Estado("Gasa tomada · cúbrela sobre la zona de cierre y pulsa gatillo");}
         else if(paso==0&&a.tipo=="monitor")RevisarMonitor();
     }
     // Une físicamente un objeto a una mano y devuelve si el agarre fue correcto.
-    bool TomarFisico(Transform objeto,Transform mano)
+    // Adjunta un objeto a la mano para permitir manipularlo. (TomarFisico).
+bool TomarFisico(Transform objeto,Transform mano)
     {
         if(!objeto||!mano||!mano.gameObject.activeInHierarchy)return false;
-        var nodo=objeto.GetComponent<NodoFisicoVR>();var cuerpoMano=mano.GetComponent<Rigidbody>();
+        var cuerpoMano=mano.GetComponent<Rigidbody>();
         // El rayo ya validó el objetivo: no bloqueamos el agarre por una
         // distancia artificial que hacía que el bisturí siguiera en la mesa.
-        return nodo&&cuerpoMano&&nodo.Agarrar(cuerpoMano);
+        return cuerpoMano&&Interacciones.Tomar(objeto,cuerpoMano);
     }
     // Corrige la orientación del bisturí para que la hoja apunte correctamente.
-    void AlinearBisturiConMano()
+    // Corrige la posición u orientación para que coincida con el objetivo. (AlinearBisturiConMano).
+void AlinearBisturiConMano()
     {
         if(!bisturi||!manoDerecha)return;
         Vector3 direccion=direccionMandoDerecho.sqrMagnitude>.01f?direccionMandoDerecho.normalized:manoDerecha.forward;
@@ -899,7 +963,8 @@ public class NivelCirugiaVR : MonoBehaviour
         bisturi.rotation=Quaternion.FromToRotation(-eje,direccion)*bisturi.rotation;
     }
     // Coloca el mango cerca de la mano y deja la hoja adelantada hacia el láser.
-    bool TomarBisturiConPose()
+    // Adjunta un objeto a la mano para permitir manipularlo. (TomarBisturiConPose).
+bool TomarBisturiConPose()
     {
         if(!bisturi||!manoDerecha)return false;
         AlinearBisturiConMano();
@@ -912,7 +977,8 @@ public class NivelCirugiaVR : MonoBehaviour
         Vector3 posicionDeseada=centroDeseado-desplazamientoCentro;
         return nodo.AgarrarConPose(cuerpoMano,posicionDeseada,bisturi.rotation);
     }
-    Bounds ObtenerLimitesBisturi()
+    // Implementa la operación ObtenerLimitesBisturi de este componente.
+Bounds ObtenerLimitesBisturi()
     {
         var renderizadores=bisturi.GetComponentsInChildren<Renderer>();
         if(renderizadores.Length==0)return new Bounds(bisturi.position,Vector3.one*.2f);
@@ -922,7 +988,8 @@ public class NivelCirugiaVR : MonoBehaviour
     }
     // Obtiene el eje longitudinal real del modelo, aunque el FBX no use X como
     // eje principal del objeto raíz.
-    Vector3 EjeLongitudinalBisturi()
+    // Implementa la operación EjeLongitudinalBisturi de este componente.
+Vector3 EjeLongitudinalBisturi()
     {
         if(!bisturi)return Vector3.right;
         Vector3 mejorEje=bisturi.right;float mayor=.0001f;
@@ -937,7 +1004,8 @@ public class NivelCirugiaVR : MonoBehaviour
         return mejorEje.normalized;
     }
     // Toma o prepara el separador abdominal para abrir el campo quirúrgico.
-    void TomarSeparador()
+    // Adjunta un objeto a la mano para permitir manipularlo. (TomarSeparador).
+void TomarSeparador()
     {
         if(paso!=2||!separador)return;
         Transform mano=manoIzquierda;
@@ -946,7 +1014,8 @@ public class NivelCirugiaVR : MonoBehaviour
         if(a&&a.tipo=="separador"){if(!TomarFisico(separador,mano)){Estado("Acércate a la mesa para tomar el separador");return;}separadorEnMano=true;Estado("Separador tomado · apóyalo en el punto de retracción");}else if(modoPC)Estado("Apunta al separador con el centro de la vista y pulsa Q");
     }
     // Permite probar el agarre asistido desde el editor sin depender de XR real.
-    bool TomarHerramientaAsistidaEditor()
+    // Adjunta un objeto a la mano para permitir manipularlo. (TomarHerramientaAsistidaEditor).
+bool TomarHerramientaAsistidaEditor()
     {
         if(!manoDerecha)return false;
         if(paso==0){RevisarMonitor();return true;}
@@ -963,7 +1032,8 @@ public class NivelCirugiaVR : MonoBehaviour
         return false;
     }
     // Ejecuta la acción equivalente cuando se usa la entrada asistida del editor.
-    bool AccionAsistidaEditor()
+    // Implementa la operación AccionAsistidaEditor de este componente.
+bool AccionAsistidaEditor()
     {
         if(paso==0){RevisarMonitor();return true;}
         if(paso==1&&bisturiEnMano)
@@ -980,7 +1050,8 @@ public class NivelCirugiaVR : MonoBehaviour
         return false;
     }
     // Toma órganos con la mano izquierda durante la fase de revisión.
-    void TomarConManoIzquierda()
+    // Adjunta un objeto a la mano para permitir manipularlo. (TomarConManoIzquierda).
+void TomarConManoIzquierda()
     {
         if(paso==2){TomarSeparador();return;}
         if(paso!=3||!manoIzquierda)return;var a=modoPC?BuscarParaAgarrarPC():BuscarParaAgarrar(manoIzquierda);if(!a||!a.tipo.StartsWith("organo_")||a.transform!=OrganoEsperado())return;
@@ -988,9 +1059,11 @@ public class NivelCirugiaVR : MonoBehaviour
         organoEnMano=a.transform;organoEnManoIzquierda=true;Estado("Órgano sujeto con la mano izquierda · apunta con la derecha y pulsa gatillo");
     }
     // Indica si la mano derecha ya está ocupada por una herramienta u órgano.
-    bool HayObjetoEnManoDerecha(){return bisturiEnMano||gasaEnMano||hemostatoEnMano||pinzaEnMano||separadorEnMano||(organoEnMano&&!organoEnManoIzquierda);}
+    // Implementa la operación HayObjetoEnManoDerecha de este componente.
+bool HayObjetoEnManoDerecha(){return bisturiEnMano||gasaEnMano||hemostatoEnMano||pinzaEnMano||separadorEnMano||(organoEnMano&&!organoEnManoIzquierda);}
     // Libera la herramienta activa y opcionalmente la devuelve a su mesa.
-    void SoltarHerramientaDerecha(bool regresarALaMesa=true)
+    // Libera el objeto manipulado y restaura su comportamiento físico. (SoltarHerramientaDerecha).
+void SoltarHerramientaDerecha(bool regresarALaMesa=true)
     {
         bool soltandoCoagulo=coaguloEnPinza;
         if(bisturiEnMano){bisturiEnMano=false;SoltarFisico(bisturi,true);}
@@ -1009,18 +1082,23 @@ public class NivelCirugiaVR : MonoBehaviour
         if(regresarALaMesa&&!soltandoCoagulo)Estado("Herramienta devuelta a su posición inicial");
     }
     // Decide si un objeto físico se suelta normalmente o regresa a su pose inicial.
-    void SoltarFisico(Transform objeto,bool regresarALaMesa=true){var nodo=objeto?objeto.GetComponent<NodoFisicoVR>():null;if(nodo){if(regresarALaMesa)nodo.RegresarAPosicionSegura();else nodo.Soltar();}}
+    // Libera el objeto manipulado y restaura su comportamiento físico. (SoltarFisico).
+void SoltarFisico(Transform objeto,bool regresarALaMesa=true){var nodo=objeto?objeto.GetComponent<NodoFisicoVR>():null;if(nodo){if(regresarALaMesa)nodo.RegresarAPosicionSegura();else nodo.Soltar();}}
     // Suelta específicamente el separador de la mano izquierda.
-    void SoltarSeparador(){if(separadorEnMano){separadorEnMano=false;SoltarFisico(separador,true);}}
+    // Libera el objeto manipulado y restaura su comportamiento físico. (SoltarSeparador).
+void SoltarSeparador(){if(separadorEnMano){separadorEnMano=false;SoltarFisico(separador,true);}}
     // Libera cualquier herramienta u órgano sujeto por la mano izquierda.
-    void SoltarManoIzquierda(){SoltarSeparador();if(organoEnManoIzquierda&&organoEnMano){SoltarFisico(organoEnMano);organoEnMano=null;}organoEnManoIzquierda=false;}
+    // Libera el objeto manipulado y restaura su comportamiento físico. (SoltarManoIzquierda).
+void SoltarManoIzquierda(){SoltarSeparador();if(organoEnManoIzquierda&&organoEnMano){SoltarFisico(organoEnMano);organoEnMano=null;}organoEnManoIzquierda=false;}
     // Mantiene las herramientas alineadas con la mano mientras siguen agarradas.
-    void MantenerHerramientas()
+    // Implementa la operación MantenerHerramientas de este componente.
+void MantenerHerramientas()
     {
         // NodoFisicoVR sigue cada objeto directamente a su mano o a la pinza.
     }
     // Convierte el movimiento del bisturí sobre la guía en progreso de corte.
-    void ActualizarGestoDeCorte()
+    // Refresca el estado o la representación en pantalla. (ActualizarGestoDeCorte).
+void ActualizarGestoDeCorte()
     {
         if(paso!=1||!bisturiEnMano||!gatilloDerecho||!bisturi||!zonaIncision)
         {tienePosicionCorte=false;return;}
@@ -1047,7 +1125,8 @@ public class NivelCirugiaVR : MonoBehaviour
         Estado("Corte guiado · "+Mathf.Clamp01(avanceCorte/LargoCorte).ToString("P0"));
         if(avanceCorte>=LargoCorte)AbrirCampo();
     }
-    Vector3 PuntaDelBisturiMasCercana(Vector3 objetivo)
+    // Implementa la operación PuntaDelBisturiMasCercana de este componente.
+Vector3 PuntaDelBisturiMasCercana(Vector3 objetivo)
     {
         var renderizadores=bisturi.GetComponentsInChildren<Renderer>();
         Vector3 ejeLongitudinal=EjeLongitudinalBisturi();
@@ -1059,7 +1138,8 @@ public class NivelCirugiaVR : MonoBehaviour
         return (puntaA-objetivo).sqrMagnitude<(puntaB-objetivo).sqrMagnitude?puntaA:puntaB;
     }
     // Abre visualmente la cavidad cuando el separador se usa correctamente.
-    void AbrirCampo()
+    // Implementa la operación AbrirCampo de este componente.
+void AbrirCampo()
     {
         // Terminar la incisión no abre todavía el cuerpo. Solo habilita el
         // separador que debe colocarse para realizar la apertura.
@@ -1076,7 +1156,8 @@ public class NivelCirugiaVR : MonoBehaviour
         Estado(Application.isEditor?"Incisión completa · apunta al separador y pulsa U":"Incisión completa · toma el separador con el agarre izquierdo");
     }
     // Comprueba la posición del separador y avanza la fase de apertura.
-    void AbrirConSeparador()
+    // Implementa la operación AbrirConSeparador de este componente.
+void AbrirConSeparador()
     {
         if(paso!=2)return;
         AlinearGuiasConPaciente();
@@ -1091,7 +1172,8 @@ public class NivelCirugiaVR : MonoBehaviour
         Estado("Retracción estable · revisa los tres órganos en el orden indicado");
     }
     // Valida que el separador haya cumplido su objetivo.
-    void RevisarSeparador()
+    // Implementa la operación RevisarSeparador de este componente.
+void RevisarSeparador()
     {
         if(paso!=2||!separadorEnMano||!separador||!zonaRetraccion)return;
         if(Vector3.Distance(separador.position,zonaRetraccion.position)<.38f)
@@ -1100,7 +1182,8 @@ public class NivelCirugiaVR : MonoBehaviour
         }
     }
     // Comprueba si el órgano tomado es el esperado y actualiza la fase.
-    void RevisarOrgano(Transform organo)
+    // Implementa la operación RevisarOrgano de este componente.
+void RevisarOrgano(Transform organo)
     {
         Transform esperado=organoActual==0?higado:organoActual==1?estomago:intestino;
         if(organo!=esperado){Estado(organoActual==0?"Revisa primero el hígado":organoActual==1?"Sigue con el estómago":"Sigue con el intestino");return;}
@@ -1110,17 +1193,21 @@ public class NivelCirugiaVR : MonoBehaviour
         else Estado("Órgano revisado · continúa con "+(organoActual==1?"estómago":"intestino"));
     }
     // Completa la primera fase al revisar el monitor.
-    void RevisarMonitor(){if(paso!=0)return;AlinearGuiasConPaciente();paso=1;if(zonaIncision)zonaIncision.gameObject.SetActive(true);if(trazoCorteVisual)trazoCorteVisual.gameObject.SetActive(true);ActualizarVisualDeCorte();Estado("Monitor estable · toma el bisturí y sigue la guía de corte");}
+    // Implementa la operación RevisarMonitor de este componente.
+void RevisarMonitor(){if(paso!=0)return;AlinearGuiasConPaciente();paso=1;if(zonaIncision)zonaIncision.gameObject.SetActive(true);if(trazoCorteVisual)trazoCorteVisual.gameObject.SetActive(true);ActualizarVisualDeCorte();Estado("Monitor estable · toma el bisturí y sigue la guía de corte");}
     // Avanza a la siguiente etapa después de completar una acción válida.
-    void Continuar()
+    // Avanza a la siguiente fase o escena. (Continuar).
+void Continuar()
     {
         if(paso<8){Estado("Completa primero todas las fases quirúrgicas");return;}
         if(!string.IsNullOrEmpty(escenaSiguiente))SceneManager.LoadScene(escenaSiguiente);
     }
     // Devuelve el órgano que corresponde revisar en la fase actual.
-    Transform OrganoEsperado(){return organoActual==0?higado:organoActual==1?estomago:intestino;}
+    // Implementa la operación OrganoEsperado de este componente.
+Transform OrganoEsperado(){return organoActual==0?higado:organoActual==1?estomago:intestino;}
     // Muestra u oculta todos los órganos internos.
-    void MostrarOrganos(bool visible)
+    // Presenta información o activa la visualización indicada. (MostrarOrganos).
+void MostrarOrganos(bool visible)
     {
         var organos=new[]{higado,estomago,intestino,rinones};
         foreach(var organo in organos)if(organo)
@@ -1135,7 +1222,8 @@ public class NivelCirugiaVR : MonoBehaviour
         if(!visible)animarOrganos=false;
     }
     // Controla el avance del sangrado y la posición correcta del hemostato.
-    void ActualizarHemorragia()
+    // Refresca el estado o la representación en pantalla. (ActualizarHemorragia).
+void ActualizarHemorragia()
     {
         if(paso!=4||sangradoControlado)return;
         ReubicarMarcadorHemorragia();
@@ -1149,14 +1237,16 @@ public class NivelCirugiaVR : MonoBehaviour
     }
     // Mantiene el punto negro sobre la zona de sangrado y evita que una pose
     // guardada en la escena lo deje flotando lejos del paciente.
-    void ReubicarMarcadorHemorragia()
+    // Implementa la operación ReubicarMarcadorHemorragia de este componente.
+void ReubicarMarcadorHemorragia()
     {
         if(!marcadorHemorragia||!zonaSangrado)return;
         marcadorHemorragia.position=zonaSangrado.position+Vector3.up*.035f;
         marcadorHemorragia.rotation=zonaSangrado.rotation;
     }
     // Finaliza la fase de hemostasia cuando se mantiene el hemostato correctamente.
-    void ControlarHemorragia()
+    // Implementa la operación ControlarHemorragia de este componente.
+void ControlarHemorragia()
     {
         if(paso!=4||!hemostatoEnMano||!hemostato||!zonaSangrado||Vector3.Distance(hemostato.position,zonaSangrado.position)>DistanciaHemostasia)return;
         if(progresoHemostasia<TiempoHemostasia){Estado("Mantén el gatillo y fija el hemostato sobre la fuga");return;}
@@ -1164,7 +1254,8 @@ public class NivelCirugiaVR : MonoBehaviour
         if(coagulo){AlinearCoaguloYBandeja();coagulo.gameObject.SetActive(true);var nodo=coagulo.GetComponent<NodoFisicoVR>();if(nodo)nodo.RegresarAPosicionSegura();}Estado("Hemorragia controlada · ahora extrae el coágulo simulado con la pinza");
     }
     // Toma el coágulo con las pinzas de extracción.
-    void TomarCoagulo()
+    // Adjunta un objeto a la mano para permitir manipularlo. (TomarCoagulo).
+void TomarCoagulo()
     {
         if(!pinzaEnMano||!pinzaExtraccion||!coagulo)return;
         Vector3 puntaFrontal=pinzaExtraccion.position+pinzaExtraccion.forward*.14f;
@@ -1176,7 +1267,8 @@ public class NivelCirugiaVR : MonoBehaviour
         if(coaguloEnPinza){paso=6;if(zonaCoagulo)zonaCoagulo.gameObject.SetActive(true);Estado("Coágulo sujeto · deposítalo en la bandeja marcada fuera de la cavidad");}
     }
     // Deposita el coágulo en la bandeja y prepara el cierre de la herida.
-    void DepositarCoagulo()
+    // Implementa la operación DepositarCoagulo de este componente.
+void DepositarCoagulo()
     {
         if(!coaguloEnPinza||!coagulo||!zonaCoagulo||Vector3.Distance(coagulo.position,zonaCoagulo.position)>.24f){Estado("Lleva el coágulo hasta la bandeja verde");return;}
         var nodo=coagulo.GetComponent<NodoFisicoVR>();if(nodo)nodo.GuardarEnCampo();coagulo.position=zonaCoagulo.position;coaguloEnPinza=false;paso=7;
@@ -1185,7 +1277,8 @@ public class NivelCirugiaVR : MonoBehaviour
         Estado("Extracción completa · toma la gasa y cierra el campo");
     }
     // Coloca la gasa, cierra la herida y completa el procedimiento.
-    void CerrarHeridaConGasa()
+    // Implementa la operación CerrarHeridaConGasa de este componente.
+void CerrarHeridaConGasa()
     {
         if(paso!=7||!gasaEnMano||!gasa||!zonaHerida)return;
         if(Vector3.Distance(gasa.position,zonaHerida.position)>.42f)
@@ -1198,7 +1291,8 @@ public class NivelCirugiaVR : MonoBehaviour
         Estado("Cierre completado · pulsa T o U para ir al nivel 2");
     }
     // Resalta temporalmente el órgano que está siendo revisado.
-    void AnimarOrgano(Renderer[] renderizadores,bool revisado)
+    // Actualiza el movimiento visual del elemento. (AnimarOrgano).
+void AnimarOrgano(Renderer[] renderizadores,bool revisado)
     {
         if(renderizadores==null)return;float pulso=1f+Mathf.Sin(tiempo*1.8f)*.04f;
         foreach(var render in renderizadores)if(render&&render.sharedMaterial)
@@ -1210,9 +1304,11 @@ public class NivelCirugiaVR : MonoBehaviour
         }
     }
     // Activa o desactiva todos los colliders de una pieza anatómica.
-    void ConfigurarColision(Transform t,bool activa){if(!t)return;foreach(var c in t.GetComponentsInChildren<Collider>())c.enabled=activa;}
+    // Ajusta las propiedades necesarias para el componente. (ConfigurarColision).
+void ConfigurarColision(Transform t,bool activa){if(!t)return;foreach(var c in t.GetComponentsInChildren<Collider>())c.enabled=activa;}
     // Mueve al jugador usando el CharacterController y la dirección de la cámara.
-    void Mover(Vector2 eje)
+    // Desplaza el jugador u objeto según la entrada recibida. (Mover).
+void Mover(Vector2 eje)
     {
         if(!jugador||!camara)return;
         Vector3 f=Vector3.ProjectOnPlane(camara.forward,Vector3.up).normalized;
@@ -1227,11 +1323,14 @@ public class NivelCirugiaVR : MonoBehaviour
         jugador.position=limitada;
     }
     // Actualiza el texto grande de instrucciones.
-    void Mostrar(string s){if(instrucciones)instrucciones.text=s;}
+    // Presenta información o activa la visualización indicada. (Mostrar).
+void Mostrar(string s){if(instrucciones)instrucciones.text=s;}
     // Actualiza el texto de estado de la fase actual sin invadir la lista de fases.
-    void Estado(string s){if(estado)estado.text=FormatearEstado(s);}
+    // Devuelve si el objeto o estado satisface la condición indicada. (Estado).
+void Estado(string s){RegistrarEstado(paso,s);if(estado)estado.text=FormatearEstado(s);}
     // Divide mensajes largos en dos líneas para mantenerlos dentro del panel.
-    string FormatearEstado(string s)
+    // Implementa la operación FormatearEstado de este componente.
+string FormatearEstado(string s)
     {
         if(string.IsNullOrEmpty(s)||s.Contains("\n")||s.Length<48)return s;
         int corte=Mathf.Min(44,s.Length/2+8);int espacio=s.LastIndexOf(' ',corte);

@@ -1,3 +1,4 @@
+// Explicación general del script del juego: documenta su papel y sus operaciones para facilitar el estudio.
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using System.Collections.Generic;
@@ -11,6 +12,7 @@ public partial class ControlNivelVR
     const float TiempoRetoNivelDos = 135f;
     const float TiempoReintentoNivelDos = 45f;
     readonly Transform[] electrodosNivelDos = new Transform[2];
+    [SerializeField] GameObject electrodosCompartidosNivelDos;
     readonly Transform[] destinosElectrodosNivelDos = new Transform[2];
     readonly Vector3[] origenElectrodosNivelDos = new Vector3[2];
     GestoNivelDos gestoNivelDos;
@@ -35,7 +37,8 @@ public partial class ControlNivelVR
     bool giroPorPasosListo = true;
     float direccionTanqueNivelDos, manoInicialTanqueNivelDos;
 
-    void PrepararMecanicasNivelDos()
+    // Configura los objetos antes de iniciar la mecánica. (PrepararMecanicasNivelDos).
+void PrepararMecanicasNivelDos()
     {
         vistaNivelDos = camara.GetComponent<Camera>();
         Bounds tanque;
@@ -69,6 +72,7 @@ public partial class ControlNivelVR
             electrodosNivelDos[i] = CrearPiezaNivelDos("Electrodo " + (i + 1), PrimitiveType.Cylinder,
                 origenElectrodosNivelDos[i], new Vector3(.105f, .015f, .105f),
                 i == 0 ? new Color(.83f, .9f, .96f) : new Color(.35f, .75f, 1f), true);
+            if (electrodosCompartidosNivelDos) MontarVisualElectrodoNivelDos(electrodosNivelDos[i], i + 1);
             var cuerpo = electrodosNivelDos[i].gameObject.AddComponent<Rigidbody>();
             cuerpo.isKinematic = true;
             cuerpo.useGravity = false;
@@ -115,7 +119,27 @@ public partial class ControlNivelVR
         ActualizarEscenaNivelDos();
     }
 
-    Transform CrearPiezaNivelDos(string nombre, PrimitiveType tipo, Vector3 posicion, Vector3 escala, Color color, bool interactiva)
+    // Implementa la operación MontarVisualElectrodoNivelDos de este componente.
+void MontarVisualElectrodoNivelDos(Transform soporte, int numero)
+    {
+        var visual = Instantiate(electrodosCompartidosNivelDos, soporte);
+        visual.name = "Visual_electrodo_compartido_" + numero;
+        visual.transform.localPosition = Vector3.zero;
+        visual.transform.localRotation = Quaternion.identity;
+        foreach (var renderer in visual.GetComponentsInChildren<Renderer>(true))
+            if (!renderer.name.EndsWith(" " + numero)) renderer.gameObject.SetActive(false);
+        foreach (var collider in visual.GetComponentsInChildren<Collider>(true)) collider.enabled = false;
+        if (LimitesVisibles(visual.transform, out Bounds limites))
+        {
+            visual.transform.localScale *= .105f / Mathf.Max(limites.size.x, .001f);
+            LimitesVisibles(visual.transform, out limites);
+            visual.transform.position += soporte.position - limites.center + Vector3.up * .012f;
+            soporte.GetComponent<Renderer>().enabled = false;
+        }
+    }
+
+    // Construye objetos o elementos de la escena. (CrearPiezaNivelDos).
+Transform CrearPiezaNivelDos(string nombre, PrimitiveType tipo, Vector3 posicion, Vector3 escala, Color color, bool interactiva)
     {
         var pieza = GameObject.CreatePrimitive(tipo);
         pieza.name = nombre;
@@ -129,7 +153,8 @@ public partial class ControlNivelVR
         return pieza.transform;
     }
 
-    TextMesh TextoNivelDos(string nombre, Vector3 posicion, float tamano)
+    // Implementa la operación TextoNivelDos de este componente.
+TextMesh TextoNivelDos(string nombre, Vector3 posicion, float tamano)
     {
         var texto = new GameObject(nombre).AddComponent<TextMesh>();
         texto.transform.SetParent(transform, false);
@@ -143,7 +168,8 @@ public partial class ControlNivelVR
         return texto;
     }
 
-    void GirarNivelDos(float eje, float segundos)
+    // Rota la cámara, jugador u objeto. (GirarNivelDos).
+void GirarNivelDos(float eje, float segundos)
     {
         float angulo;
         if (modoGiroNivelDos == 2)
@@ -169,7 +195,8 @@ public partial class ControlNivelVR
         if (controladorJugador && compensacion.sqrMagnitude > .000001f) controladorJugador.Move(compensacion);
     }
 
-    void AlternarGiroNivelDos()
+    // Implementa la operación AlternarGiroNivelDos de este componente.
+void AlternarGiroNivelDos()
     {
         modoGiroNivelDos = (modoGiroNivelDos + 1) % 3;
         velocidadGiroNivelDos = 0f;
@@ -178,13 +205,15 @@ public partial class ControlNivelVR
         MostrarGiroNivelDos();
     }
 
-    void MostrarGiroNivelDos()
+    // Presenta información o activa la visualización indicada. (MostrarGiroNivelDos).
+void MostrarGiroNivelDos()
     {
         textoGiroNivelDos.text = modoGiroNivelDos == 2 ? "GIRO · PASOS DE 30°" :
             modoGiroNivelDos == 1 ? "GIRO · SUAVE" : "GIRO · RÁPIDO";
     }
 
-    void ActualizarDestinoEquipoNivelDos(bool alAlcance)
+    // Refresca el estado o la representación en pantalla. (ActualizarDestinoEquipoNivelDos).
+void ActualizarDestinoEquipoNivelDos(bool alAlcance)
     {
         if (marcaPaletaNivelDos)
         {
@@ -196,9 +225,17 @@ public partial class ControlNivelVR
             marcadorObjetivo.GetComponent<Renderer>().sharedMaterial.color = alAlcance ? ColorListoNivelDos : ColorGuiaNivelDos;
     }
 
-    void PrepararPaletasNivelDos()
+    // Configura los objetos antes de iniciar la mecánica. (PrepararPaletasNivelDos).
+void PrepararPaletasNivelDos()
     {
         if (!desfibrilador || !LimitesVisibles(desfibrilador, out Bounds caja)) return;
+        Bounds cama = colchonNivelDos ? colchonNivelDos.bounds : caja;
+        Vector3 centroBandeja = new Vector3(cama.max.x + .28f, cama.max.y - .065f, cama.center.z);
+        var bandejaPaletas = CrearPiezaNivelDos("Bandeja_de_paletas", PrimitiveType.Cube,
+            centroBandeja, new Vector3(.34f, .035f, .48f), new Color(.13f, .29f, .36f), false);
+        CrearPiezaNivelDos("Soporte_de_paletas", PrimitiveType.Cube,
+            new Vector3(centroBandeja.x, (centroBandeja.y + pisoNivelDos) * .5f, centroBandeja.z),
+            new Vector3(.07f, centroBandeja.y - pisoNivelDos, .07f), new Color(.16f, .33f, .4f), false);
         var piezas = desfibrilador.GetComponentsInChildren<MeshRenderer>();
         foreach (var pieza in piezas)
         {
@@ -210,8 +247,9 @@ public partial class ControlNivelVR
             foreach (var col in pieza.GetComponentsInChildren<Collider>()) col.enabled = false;
             var colision = paleta.gameObject.AddComponent<BoxCollider>();
             colision.size = Vector3.Max(pieza.bounds.size, new Vector3(.11f, .06f, .12f));
-            paleta.position = new Vector3(caja.center.x + (paletasNivelDos.Count == 0 ? -.11f : .11f),
-                caja.max.y + colision.size.y * .5f + .015f, caja.min.z + .09f);
+            paleta.position = new Vector3(centroBandeja.x,
+                bandejaPaletas.GetComponent<Renderer>().bounds.max.y + colision.size.y * .5f + .01f,
+                cama.center.z + (paletasNivelDos.Count == 0 ? -.16f : .16f));
             PrepararCuerpo(paleta, .30f);
             FijarEquipoEnMesa(paleta);
             paletasNivelDos.Add(paleta);
@@ -221,18 +259,20 @@ public partial class ControlNivelVR
                 new Vector3(.20f, .005f, .20f), ColorGuiaNivelDos, false);
     }
 
-    Transform EquipoDescargaNivelDos() => paletasColocadasNivelDos < paletasNivelDos.Count ?
+    // Implementa la operación EquipoDescargaNivelDos de este componente.
+Transform EquipoDescargaNivelDos() => paletasColocadasNivelDos < paletasNivelDos.Count ?
         paletasNivelDos[paletasColocadasNivelDos] : desfibrilador;
 
-    Vector3 PuntoPaletaNivelDos()
+    // Implementa la operación PuntoPaletaNivelDos de este componente.
+Vector3 PuntoPaletaNivelDos()
     {
         if (paletasNivelDos.Count == 0 || !torsoNivelDos) return zonaDescarga.position;
-        Bounds torso = torsoNivelDos.bounds;
-        return new Vector3(torso.center.x - .06f, torso.max.y + .085f,
-            torso.center.z + (paletasColocadasNivelDos == 0 ? -.18f : .18f));
+        int indice = Mathf.Clamp(paletasColocadasNivelDos, 0, destinosElectrodosNivelDos.Length - 1);
+        return destinosElectrodosNivelDos[indice].position + Vector3.up * .035f;
     }
 
-    void CrearBloqueoNivelDos(string nombre, Bounds limites, float altura)
+    // Construye objetos o elementos de la escena. (CrearBloqueoNivelDos).
+void CrearBloqueoNivelDos(string nombre, Bounds limites, float altura)
     {
         var pieza = new GameObject(nombre);
         pieza.transform.SetParent(transform, false);
@@ -241,7 +281,8 @@ public partial class ControlNivelVR
         caja.size = new Vector3(limites.size.x, altura - pisoNivelDos, limites.size.z);
     }
 
-    void EstabilizarMaterialesCamillaNivelDos()
+    // Devuelve si el objeto o estado satisface la condición indicada. (EstabilizarMaterialesCamillaNivelDos).
+void EstabilizarMaterialesCamillaNivelDos()
     {
         var camilla = GameObject.Find("Camilla_Emergencia");
         if (!camilla) return;
@@ -260,7 +301,8 @@ public partial class ControlNivelVR
         }
     }
 
-    void PrepararTransporteNivelDos(NodoFisicoVR nodo)
+    // Configura los objetos antes de iniciar la mecánica. (PrepararTransporteNivelDos).
+void PrepararTransporteNivelDos(NodoFisicoVR nodo)
     {
         equipoTransportadoNivelDos = nodo.cuerpo;
         var cuerpo = equipoTransportadoNivelDos;
@@ -272,64 +314,75 @@ public partial class ControlNivelVR
             manoInicialTanqueNivelDos = mano.x;
             direccionTanqueNivelDos = jugador.InverseTransformPoint(cuerpo.position).x < -.35f ? -1f : 1f;
         }
-        cuerpo.isKinematic = false;
-        cuerpo.detectCollisions = true;
-        cuerpo.useGravity = !tanque;
-        cuerpo.constraints = RigidbodyConstraints.FreezeRotation |
-            (tanque ? RigidbodyConstraints.FreezePositionY : RigidbodyConstraints.None);
+        cuerpo.isKinematic = true;
+        cuerpo.detectCollisions = false;
+        cuerpo.useGravity = false;
+        // No congelar Y: el tanque debe poder levantarse con la mano.
+        cuerpo.constraints = RigidbodyConstraints.FreezeRotation;
         cuerpo.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
         foreach (var col in nodo.GetComponentsInChildren<Collider>())
             if (col.enabled) Physics.IgnoreCollision(col, controladorJugador, true);
     }
 
-    Vector3 PosicionTransporteNivelDos(bool tanque)
+    // Implementa la operación PosicionTransporteNivelDos de este componente.
+Vector3 PosicionTransporteNivelDos(bool tanque)
     {
         Vector3 frente = Vector3.ProjectOnPlane(camara.forward, Vector3.up).normalized;
         Vector3 lateral = Vector3.Cross(Vector3.up, frente);
         if (tanque)
         {
-            float ajuste = modoPC ? 0f : Mathf.Clamp((jugador.InverseTransformPoint(posicionMandoDerecho).x -
-                manoInicialTanqueNivelDos) * 1.3f, -.38f, .38f);
-            Vector3 alCostado = camara.position + lateral * (direccionTanqueNivelDos * .78f + ajuste) + frente * .60f;
-            alCostado.y = baseTanqueNivelDos;
-            return alCostado;
+            // El tanque debe seguir la mano en las tres dimensiones. Antes se
+            // mantenía siempre a la altura inicial del piso y además se
+            // bloqueaba su eje Y, por lo que parecía que solo se arrastraba.
+            Vector3 objetivo = posicionMandoDerecho + rotacionMandoDerecho * Vector3.forward * .34f;
+
+            // Evita que el cilindro atraviese el suelo si la mano se acerca
+            // demasiado a él.
+            if (LimitesVisibles(tanqueOxigeno, out Bounds limites))
+                objetivo.y = Mathf.Max(objetivo.y, pisoNivelDos + limites.extents.y + .035f);
+            else
+                objetivo.y = Mathf.Max(objetivo.y, pisoNivelDos + .30f);
+
+            return objetivo;
         }
-        Vector3 objetivo = modoPC && vistaNivelDos ? RayoNivelDos().GetPoint(.95f) :
-            posicionMandoDerecho + frente * .20f - Vector3.up * .15f;
-        float r = Vector3.Dot(objetivo - camara.position, frente);
-        objetivo += frente * Mathf.Max(0f, .57f - r);
-        objetivo.y = Mathf.Min(objetivo.y, camara.position.y - .42f);
-        return objetivo;
+        return modoPC && vistaNivelDos ? RayoNivelDos().GetPoint(.85f) :
+            posicionMandoDerecho + rotacionMandoDerecho * Vector3.forward * .14f;
     }
 
-    void ActualizarTransporteNivelDos()
+    // Refresca el estado o la representación en pantalla. (ActualizarTransporteNivelDos).
+void ActualizarTransporteNivelDos()
     {
         if (!equipoTransportadoNivelDos) return;
         var cuerpo = equipoTransportadoNivelDos;
         bool tanque = cuerpo.transform == tanqueOxigeno;
         Vector3 objetivo = PosicionTransporteNivelDos(tanque);
-        cuerpo.velocity = Vector3.ClampMagnitude((objetivo - cuerpo.position) * 9f, tanque ? 2.1f : 3.1f);
+        cuerpo.position = objetivo;
     }
 
-    void LiberarTransporteNivelDos()
+    // Implementa la operación LiberarTransporteNivelDos de este componente.
+void LiberarTransporteNivelDos()
     {
         if (!equipoTransportadoNivelDos) return;
         var cuerpo = equipoTransportadoNivelDos;
         foreach (var col in cuerpo.GetComponentsInChildren<Collider>())
             if (col.enabled) Physics.IgnoreCollision(col, controladorJugador, false);
         cuerpo.velocity = Vector3.zero;
-        cuerpo.useGravity = true;
+        cuerpo.useGravity = false;
+        cuerpo.isKinematic = true;
+        cuerpo.detectCollisions = true;
         cuerpo.constraints = RigidbodyConstraints.FreezeRotation;
         equipoTransportadoNivelDos = null;
     }
 
-    Ray RayoNivelDos()
+    // Implementa la operación RayoNivelDos de este componente.
+Ray RayoNivelDos()
     {
         if (modoPC && vistaNivelDos) return vistaNivelDos.ScreenPointToRay(Input.mousePosition);
         return new Ray(posicionMandoDerecho, rotacionMandoDerecho * Vector3.forward);
     }
 
-    void DibujarRayoNivelDos()
+    // Actualiza la representación visual de la interacción. (DibujarRayoNivelDos).
+void DibujarRayoNivelDos()
     {
         if (!rayo) return;
         rayo.enabled = !modoPC;
@@ -339,7 +392,8 @@ public partial class ControlNivelVR
         rayo.SetPosition(1, guia.GetPoint(2f));
     }
 
-    Transform ObjetivoNivelDos()
+    // Implementa la operación ObjetivoNivelDos de este componente.
+Transform ObjetivoNivelDos()
     {
         if (tiempoAgotadoNivelDos) return puntoReinicio;
         switch (paso)
@@ -358,7 +412,8 @@ public partial class ControlNivelVR
         }
     }
 
-    static bool ApuntaNivelDos(Ray punteria, Transform objeto, float alcance, float margen)
+    // Implementa la operación ApuntaNivelDos de este componente.
+static bool ApuntaNivelDos(Ray punteria, Transform objeto, float alcance, float margen)
     {
         if (!objeto) return false;
         if (!LimitesVisibles(objeto, out var espacio))
@@ -370,7 +425,8 @@ public partial class ControlNivelVR
         return espacio.IntersectRay(punteria, out float distancia) && distancia <= alcance;
     }
 
-    void InteractuarNivelDos(Ray punteria)
+    // Procesa la acción del jugador sobre los objetivos. (InteractuarNivelDos).
+void InteractuarNivelDos(Ray punteria)
     {
         if (tiempoAgotadoNivelDos)
         {
@@ -417,7 +473,8 @@ public partial class ControlNivelVR
         }
     }
 
-    void IniciarGestoNivelDos(GestoNivelDos gesto)
+    // Implementa la operación IniciarGestoNivelDos de este componente.
+void IniciarGestoNivelDos(GestoNivelDos gesto)
     {
         gestoNivelDos = gesto;
         inicioRotacionNivelDos = rotacionMandoDerecho;
@@ -430,7 +487,8 @@ public partial class ControlNivelVR
         ActualizarEscenaNivelDos();
     }
 
-    void ActualizarGestosNivelDos(bool pulsado, float segundos)
+    // Refresca el estado o la representación en pantalla. (ActualizarGestosNivelDos).
+void ActualizarGestosNivelDos(bool pulsado, float segundos)
     {
         if (gestoNivelDos == GestoNivelDos.Ninguno || tiempoAgotadoNivelDos) return;
         Vector3 deltaMouse = Input.mousePosition - inicioMouseNivelDos;
@@ -461,21 +519,22 @@ public partial class ControlNivelVR
         }
     }
 
-    void AjustarFlujoNivelDos(float valor, float segundos)
+    // Corrige los valores para alcanzar el resultado deseado. (AjustarFlujoNivelDos).
+void AjustarFlujoNivelDos(float valor, float segundos)
     {
         flujoNivelDos = Mathf.Clamp01(valor);
-        bool verde = Mathf.Abs(flujoNivelDos - .62f) <= (retoNivelDos ? .10f : .18f);
+        bool verde = Mathf.RoundToInt(flujoNivelDos * 100f) >= 100;
         indicadorFlujoNivelDos.sharedMaterial.color = verde ? ColorListoNivelDos : ColorGuiaNivelDos;
         // La aguja representa el valor ficticio del juego.
         agujaNivelDos.localPosition = new Vector3(.26f * Mathf.Sin(flujoNivelDos * 4f),
             -.62f, .26f * Mathf.Cos(flujoNivelDos * 4f));
-        confirmacionFlujoNivelDos = verde ? confirmacionFlujoNivelDos + segundos : 0f;
         ActualizarEstado("FASE 3/11 · Ajusta la perilla\nFlujo del juego " + Mathf.RoundToInt(flujoNivelDos * 100f) + "% · " +
-            (verde ? "Mantén en verde" : "Busca la zona verde"));
-        if (confirmacionFlujoNivelDos >= .35f) AvanzarNivelDos();
+            (verde ? "Flujo completo" : "Gira hasta el 100%"));
+        if (verde) AvanzarNivelDos();
     }
 
-    void SoltarElectrodoNivelDos(Ray punteria)
+    // Libera el objeto manipulado y restaura su comportamiento físico. (SoltarElectrodoNivelDos).
+void SoltarElectrodoNivelDos(Ray punteria)
     {
         int indice = electrodosColocadosNivelDos;
         var marca = destinosElectrodosNivelDos[indice];
@@ -493,7 +552,8 @@ public partial class ControlNivelVR
         else { ActualizarEscenaNivelDos(); ActualizarEstado(TextoFaseNivelDos()); }
     }
 
-    void LevantarBarandalNivelDos(float altura)
+    // Implementa la operación LevantarBarandalNivelDos de este componente.
+void LevantarBarandalNivelDos(float altura)
     {
         float progreso = Mathf.Clamp01(altura);
         if (barandalNivelDos)
@@ -505,7 +565,8 @@ public partial class ControlNivelVR
         }
     }
 
-    void CancelarGestoNivelDos()
+    // Implementa la operación CancelarGestoNivelDos de este componente.
+void CancelarGestoNivelDos()
     {
         if (gestoNivelDos == GestoNivelDos.Electrodo)
         {
@@ -521,7 +582,8 @@ public partial class ControlNivelVR
         ActualizarEscenaNivelDos();
     }
 
-    void AlternarModoNivelDos()
+    // Implementa la operación AlternarModoNivelDos de este componente.
+void AlternarModoNivelDos()
     {
         if (paso != 0) return;
         retoNivelDos = !retoNivelDos;
@@ -529,7 +591,8 @@ public partial class ControlNivelVR
         ActualizarEstado(TextoFaseNivelDos());
     }
 
-    void ActualizarRelojNivelDos(float segundos)
+    // Refresca el estado o la representación en pantalla. (ActualizarRelojNivelDos).
+void ActualizarRelojNivelDos(float segundos)
     {
         if (!retoNivelDos || tiempoAgotadoNivelDos || paso == 0 || paso >= 11) return;
         tiempoRescate = Mathf.Max(0f, tiempoRescate - segundos);
@@ -550,7 +613,8 @@ public partial class ControlNivelVR
         ActualizarEstado(TextoFaseNivelDos());
     }
 
-    void ReintentarNivelDos()
+    // Implementa la operación ReintentarNivelDos de este componente.
+void ReintentarNivelDos()
     {
         tiempoAgotadoNivelDos = false;
         tiempoRescate = TiempoReintentoNivelDos;
@@ -558,7 +622,8 @@ public partial class ControlNivelVR
         ActualizarEstado(TextoFaseNivelDos());
     }
 
-    void AvanzarNivelDos()
+    // Implementa la operación AvanzarNivelDos de este componente.
+void AvanzarNivelDos()
     {
         if (tiempoAgotadoNivelDos) return;
         gestoNivelDos = GestoNivelDos.Ninguno;
@@ -568,7 +633,8 @@ public partial class ControlNivelVR
         ActualizarEstado(TextoFaseNivelDos());
     }
 
-    void ActualizarEscenaNivelDos()
+    // Refresca el estado o la representación en pantalla. (ActualizarEscenaNivelDos).
+void ActualizarEscenaNivelDos()
     {
         modoNivelDos.gameObject.SetActive(paso == 0);
         selectorGiroNivelDos.gameObject.SetActive(paso == 0);
@@ -592,7 +658,8 @@ public partial class ControlNivelVR
         }
     }
 
-    string TextoFaseNivelDos()
+    // Implementa la operación TextoFaseNivelDos de este componente.
+string TextoFaseNivelDos()
     {
         if (paso >= 11) return "Paciente estabilizado\nPulsa Continuar para abrir el Nivel 3";
         string titulo = "FASE " + (paso + 1) + "/11 · " + NombrePasoUrgencias();

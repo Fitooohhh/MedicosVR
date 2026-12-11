@@ -1,3 +1,4 @@
+// Explicación general del script del juego: documenta su papel y sus operaciones para facilitar el estudio.
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
@@ -45,7 +46,8 @@ public sealed class MenuPortalQuest : MonoBehaviour
     int nivelAnterior = -1;
     bool gatilloAnterior;
 
-    void Start()
+    // Inicializa el componente y prepara sus referencias y estado inicial. (Start).
+void Start()
     {
         camara = Camera.main ? Camera.main.transform : null;
         if (!camara)
@@ -74,7 +76,8 @@ public sealed class MenuPortalQuest : MonoBehaviour
         CrearLaser();
     }
 
-    void Update()
+    // Actualiza la lógica del componente en cada frame. (Update).
+void Update()
     {
         if (!LeerRayo(out Ray rayo, out bool trigger))
         {
@@ -103,7 +106,8 @@ public sealed class MenuPortalQuest : MonoBehaviour
         gatilloAnterior = trigger;
     }
 
-    bool LeerRayo(out Ray rayo, out bool trigger)
+    // Lee datos o entradas del sistema. (LeerRayo).
+bool LeerRayo(out Ray rayo, out bool trigger)
     {
         rayo = default;
         trigger = false;
@@ -152,7 +156,8 @@ public sealed class MenuPortalQuest : MonoBehaviour
             trigger = true;
             poseValida = true;
         }
-        else if (!poseValida)
+        // Implementa la operación if de este componente.
+else if (!poseValida)
         {
             rayo = camara.GetComponent<Camera>().ScreenPointToRay(Input.mousePosition);
             poseValida = true;
@@ -161,7 +166,8 @@ public sealed class MenuPortalQuest : MonoBehaviour
         return poseValida;
     }
 
-    Vector3 OrigenSeguro(Vector3 origen)
+    // Implementa la operación OrigenSeguro de este componente.
+Vector3 OrigenSeguro(Vector3 origen)
     {
         // Evita que la perspectiva convierta el primer tramo del láser en una
         // cuña gigante cuando el simulador entrega una pose cerca del ojo.
@@ -170,7 +176,8 @@ public sealed class MenuPortalQuest : MonoBehaviour
         return origen;
     }
 
-    void Entrar(int indice)
+    // Implementa la operación Entrar de este componente.
+void Entrar(int indice)
     {
         string escena = niveles[indice].escena;
         if (!Application.CanStreamedLevelBeLoaded(escena))
@@ -181,7 +188,8 @@ public sealed class MenuPortalQuest : MonoBehaviour
         SceneManager.LoadScene(escena);
     }
 
-    void ActualizarRealce()
+    // Refresca el estado o la representación en pantalla. (ActualizarRealce).
+void ActualizarRealce()
     {
         if (nivelActual == nivelAnterior) return;
         for (int i = 0; i < marcos.Count; i++)
@@ -218,7 +226,8 @@ public sealed class MenuPortalQuest : MonoBehaviour
         }
     }
 
-    void OcultarDecoracionAnterior()
+    // Desactiva u oculta el elemento indicado. (OcultarDecoracionAnterior).
+void OcultarDecoracionAnterior()
     {
         foreach (Nivel nivel in niveles)
         {
@@ -233,7 +242,8 @@ public sealed class MenuPortalQuest : MonoBehaviour
             if (g.name.StartsWith("Portal_")) g.SetActive(false);
     }
 
-    void CrearPresentacion()
+    // Construye objetos o elementos de la escena. (CrearPresentacion).
+void CrearPresentacion()
     {
         Vector3 adelante = Vector3.ProjectOnPlane(camara.forward, Vector3.up).normalized;
         if (adelante.sqrMagnitude < .01f) adelante = Vector3.forward;
@@ -243,8 +253,8 @@ public sealed class MenuPortalQuest : MonoBehaviour
         Material fondo = Material("Panel_Clinico", new Color(.025f, .055f, .09f), .18f, .32f);
         Material cara = Material("Tarjeta_Clinica", new Color(.04f, .095f, .14f), .16f, .42f);
         Bloque("Fondo_Menu", panel, Vector3.zero + Vector3.forward * .16f, new Vector3(4.65f, 3.55f, .16f), fondo, false);
-        Texto("Titulo_Menu", "MEDIVR", 46f, new Vector3(0, 1.38f, .055f), Vector3.one * .055f, Color.white, TextAlignmentOptions.Center);
-        Texto("Subtitulo_Menu", "CENTRO DE ENTRENAMIENTO CLINICO", 18f, new Vector3(0, 1.04f, .05f), Vector3.one * .055f, new Color(.64f, .81f, .88f), TextAlignmentOptions.Center);
+        Texto("Titulo_Menu", "MEDIVR", 46f, new Vector3(0, 1.38f, .055f), Vector3.one * .7f, Color.white, TextAlignmentOptions.Center);
+        Texto("Subtitulo_Menu", "CENTRO DE ENTRENAMIENTO CLINICO", 18f, new Vector3(0, 1.04f, .05f), Vector3.one * .5f, new Color(.64f, .81f, .88f), TextAlignmentOptions.Center);
 
         Vector2[] posiciones = { new Vector2(-1.42f, .36f), new Vector2(0, .36f), new Vector2(1.42f, .36f), new Vector2(-.71f, -.67f), new Vector2(.71f, -.67f) };
         for (int i = 0; i < niveles.Length; i++)
@@ -276,8 +286,8 @@ public sealed class MenuPortalQuest : MonoBehaviour
                 etiqueta.gameObject.SetActive(true);
                 etiqueta.transform.SetParent(tarjeta, false);
                 etiqueta.transform.localPosition = new Vector3(0, 0, -.095f);
-                etiqueta.transform.localRotation = Quaternion.identity;
-                etiqueta.transform.localScale = Vector3.one * .047f;
+                etiqueta.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+                etiqueta.transform.localScale = Vector3.one * .42f;
                 etiqueta.text = niveles[i].etiqueta;
                 etiqueta.color = Color.white;
                 etiqueta.alignment = TextAlignmentOptions.Center;
@@ -287,12 +297,13 @@ public sealed class MenuPortalQuest : MonoBehaviour
         }
 
         Texto("Instruccion_Mando", "APUNTA CON EL MANDO DERECHO  ·  PULSA EL GATILLO", 18f,
-            new Vector3(0, -1.34f, .02f), Vector3.one * .04f, new Color(.65f, .87f, .9f), TextAlignmentOptions.Center);
+            new Vector3(0, -1.34f, .02f), Vector3.one * .38f, new Color(.65f, .87f, .9f), TextAlignmentOptions.Center);
         Texto("Creditos_Autores", "AUTORES   123rafael123  ·  fabiCas-D-04  ·  Fitooohhh", 21f,
-            new Vector3(0, -1.58f, .02f), Vector3.one * .04f, new Color(.66f, .78f, .83f), TextAlignmentOptions.Center);
+            new Vector3(0, -1.58f, .02f), Vector3.one * .28f, new Color(.66f, .78f, .83f), TextAlignmentOptions.Center);
     }
 
-    TMP_FontAsset FuenteTMP()
+    // Implementa la operación FuenteTMP de este componente.
+TMP_FontAsset FuenteTMP()
     {
         TMP_Text existente = FindObjectOfType<TMP_Text>(true);
         if (existente && existente.font) return existente.font;
@@ -300,16 +311,21 @@ public sealed class MenuPortalQuest : MonoBehaviour
         return fuente ? fuente : TMP_Settings.defaultFontAsset;
     }
 
-    TMP_Text BuscarTexto(string nombre)
+    // Localiza un objeto o componente. (BuscarTexto).
+TMP_Text BuscarTexto(string nombre)
     {
         return textosExistentes.TryGetValue(nombre, out TMP_Text texto) ? texto : null;
     }
 
-    void Texto(string nombre, string valor, float tamano, Vector3 posicion, Vector3 escala, Color color, TextAlignmentOptions alineacion)
+    // Implementa la operación Texto de este componente.
+void Texto(string nombre, string valor, float tamano, Vector3 posicion, Vector3 escala, Color color, TextAlignmentOptions alineacion)
     {
         GameObject g = new GameObject(nombre, typeof(TextMeshPro));
         g.transform.SetParent(panel, false);
         g.transform.localPosition = posicion;
+        // El panel está delante de la cámara y su eje +Z mira hacia fuera;
+        // invierte solo el texto para que su cara mire al jugador.
+        g.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
         g.transform.localScale = escala;
         TextMeshPro texto = g.GetComponent<TextMeshPro>();
         texto.font = FuenteTMP();
@@ -325,7 +341,8 @@ public sealed class MenuPortalQuest : MonoBehaviour
         rect.sizeDelta = new Vector2(700, 100);
     }
 
-    GameObject Bloque(string nombre, Transform padre, Vector3 posicion, Vector3 escala, Material material, bool colision)
+    // Implementa la operación Bloque de este componente.
+GameObject Bloque(string nombre, Transform padre, Vector3 posicion, Vector3 escala, Material material, bool colision)
     {
         GameObject g = GameObject.CreatePrimitive(PrimitiveType.Cube);
         g.name = nombre;
@@ -342,7 +359,8 @@ public sealed class MenuPortalQuest : MonoBehaviour
         return g;
     }
 
-    Material Material(string nombre, Color color, float metal, float smooth)
+    // Implementa la operación Material de este componente.
+Material Material(string nombre, Color color, float metal, float smooth)
     {
         Shader shader = Shader.Find("Universal Render Pipeline/Lit");
         if (!shader) shader = Shader.Find("Standard");
@@ -355,7 +373,8 @@ public sealed class MenuPortalQuest : MonoBehaviour
         return m;
     }
 
-    void CrearLaser()
+    // Construye objetos o elementos de la escena. (CrearLaser).
+void CrearLaser()
     {
         GameObject go = new GameObject("Laser_Mando_Derecho");
         laser = go.AddComponent<LineRenderer>();

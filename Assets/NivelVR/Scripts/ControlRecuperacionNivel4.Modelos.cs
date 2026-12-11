@@ -1,3 +1,4 @@
+// Explicación general del script del juego: documenta su papel y sus operaciones para facilitar el estudio.
 using System;
 using System.Linq;
 using UnityEngine;
@@ -9,7 +10,8 @@ public sealed partial class ControlRecuperacionNivel4
         bolsaCompartida, soporteCompartido, vialCompartido, jeringaCompartida, pulsioximetroCompartido, alarmaCompartida;
 
     // Se usa también para dejar la escena de edición con el paciente apoyado.
-    void AlinearModelos()
+    // Corrige la posición u orientación para que coincida con el objetivo. (AlinearModelos).
+void AlinearModelos()
     {
         var mesa = Limites(mesaCompartida);
         mesaCompartida.position += new Vector3(-mesa.center.x, -mesa.min.y, .45f - mesa.center.z);
@@ -23,7 +25,8 @@ public sealed partial class ControlRecuperacionNivel4
         Apoyar(tanqueCompartido, new Vector3(-.98f, 0, -.25f));
     }
 
-    void PrepararCamillaCompartida()
+    // Configura los objetos antes de iniciar la mecánica. (PrepararCamillaCompartida).
+void PrepararCamillaCompartida()
     {
         var colchon = Pieza(mesaCompartida, "Colchon_segmentado").bounds;
         var rostro = Pieza(pacienteCompartido, "Cabeza").bounds;
@@ -48,10 +51,12 @@ public sealed partial class ControlRecuperacionNivel4
         destinos[2] = Objetivo("Control_de_camilla", sala, mando, new Vector3(.14f, .17f, .16f));
     }
 
-    static Renderer Pieza(Transform modelo, string nombre) =>
+    // Implementa la operación Pieza de este componente.
+static Renderer Pieza(Transform modelo, string nombre) =>
         modelo.GetComponentsInChildren<Renderer>(true).First(pieza => pieza.name == nombre);
 
-    static Bounds Limites(Transform modelo)
+    // Implementa la operación Limites de este componente.
+static Bounds Limites(Transform modelo)
     {
         var piezas = modelo.GetComponentsInChildren<Renderer>(true).Where(pieza => pieza.enabled).ToArray();
         var limites = piezas[0].bounds;
@@ -59,13 +64,15 @@ public sealed partial class ControlRecuperacionNivel4
         return limites;
     }
 
-    static void Apoyar(Transform modelo, Vector3 posicion)
+    // Implementa la operación Apoyar de este componente.
+static void Apoyar(Transform modelo, Vector3 posicion)
     {
         var limites = Limites(modelo);
         modelo.position += posicion - new Vector3(limites.center.x, limites.min.y, limites.center.z);
     }
 
-    Transform Prop(GameObject original, string nombre, Vector3 posicion, Vector3 dimensiones, Vector3 anclaje,
+    // Implementa la operación Prop de este componente.
+Transform Prop(GameObject original, string nombre, Vector3 posicion, Vector3 dimensiones, Vector3 anclaje,
         bool acostado = false)
     {
         var pivote = Punto(nombre, sala, posicion);
